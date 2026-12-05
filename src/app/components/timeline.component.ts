@@ -65,12 +65,13 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
       background-color: #424242;
       box-shadow: 0 0 2px rgba(0,0,0,.12), 0 2px 2px rgba(0,0,0,.2);
     }
+    /* Full width, height from video aspect ratio (16:9 until loaded) */
     .video {
       display: block;
-      margin-left: auto;
-      margin-right: auto;
-      width: 98%;
-      height: 500px;
+      width: 100%;
+      height: auto;
+      aspect-ratio: auto 16 / 9;
+      max-height: 75vh;
     }
     .app-video-container {
       position: relative;
@@ -341,9 +342,10 @@ export class TimelineComponent implements OnInit {
             if (document.fullscreenElement) {
                 height = this.mainEl().nativeElement.offsetHeight - this.canvasTimelineEl().nativeElement.offsetHeight;
             } else {
-                height = 500;
+                height = null;
             }
-            this.videoEl().nativeElement.style.height = height + 'px';
+            // Height from CSS (aspect ratio) when not full screen
+            this.videoEl().nativeElement.style.height = height != null ? height + 'px' : '';
         };
     }
 

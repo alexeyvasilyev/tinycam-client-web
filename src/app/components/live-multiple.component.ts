@@ -1,10 +1,11 @@
-import { Component, OnInit, OnDestroy, ElementRef, ChangeDetectionStrategy, viewChild, ChangeDetectorRef, inject, signal } from '@angular/core';
+import { Component, OnInit, OnDestroy, ElementRef, ChangeDetectionStrategy, viewChild, ChangeDetectorRef, inject, signal, afterEveryRender } from '@angular/core';
 import { Router, Params, ActivatedRoute } from '@angular/router';
 import { CameraSettings } from '../models';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { LoginService, CamListService, WindowRefService } from '../services';
 import { HttpErrorResponse } from '@angular/common/http';
 import StorageUtils from '../utils-storage';
+import Utils from '../utils';
 import { NgTemplateOutlet } from '@angular/common';
 import { MatCard } from '@angular/material/card';
 import { MatButton } from '@angular/material/button';
@@ -19,7 +20,7 @@ import { MsePlayer } from '../mse-player';
     selector: 'live-multiple',
     host: {
         '(document:keydown)': 'handleKeyDown($event)',
-        '(window:resize)': 'windowHeight.set(windowRef.nativeWindow.innerHeight)',
+        '(window:resize)': 'updateLiveHeight()',
     },
     styles: [`
     .live-button {
@@ -36,12 +37,17 @@ import { MsePlayer } from '../mse-player';
         background-color: #424242;
         box-shadow: 0 0 2px rgba(0,0,0,.12), 0 2px 2px rgba(0,0,0,.2);
     }
+    /* Toolbar, same height in live and livem */
     .live-container {
+        margin-top: 10px;
         margin-left: 10px;
         margin-right: 10px;
         margin-bottom: 2px;
-        height: auto;
-        overflow: hidden;
+        min-height: 56px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
      }
     .live-right {
          width: auto;
@@ -62,6 +68,7 @@ import { MsePlayer } from '../mse-player';
         background-color: #424242;
     }
     .cell {
+        position: relative;
         background-color: #212121;
         /* Cell size must not depend on loaded video intrinsic size */
         min-width: 0;
@@ -85,7 +92,7 @@ import { MsePlayer } from '../mse-player';
       }
       <div class="live-container">
         <div class="live-left" style="margin: 0px 10px">
-          <h3>Page: {{this.currentPage + 1}}/{{getTotalPages()}}</h3>
+          <h3 style="font: var(--mat-sys-title-medium); margin: 8px 0;">Page: {{this.currentPage + 1}}/{{getTotalPages()}}</h3>
         </div>
     
         <div class="live-right">
@@ -101,10 +108,7 @@ import { MsePlayer } from '../mse-player';
             </span>
           </button>
     
-          <button mat-raised-button class="live-button" style="margin-left:20px;" matTooltip="Single camera layout" (click)="showSingleScreenLastSelected()">
-            <i class="fas fa-square"></i>
-          </button>
-          <button mat-raised-button class="live-button" matTooltip="Multiple cameras layout" [matMenuTriggerFor]="layoutMenu">
+          <button mat-raised-button class="live-button" style="margin-left:20px;" matTooltip="Multiple cameras layout" [matMenuTriggerFor]="layoutMenu">
             <ng-container *ngTemplateOutlet="layoutIcon; context: { $implicit: layout }"></ng-container>
           </button>
           <mat-menu #layoutMenu="matMenu">
@@ -127,16 +131,20 @@ import { MsePlayer } from '../mse-player';
     </div>
     
     @if (cameras !== null) {
-      <div #live class="live-grid" [style.height.px]="windowHeight()" animate.enter="app-fade-in"
+      <div #live class="live-grid" [style.height.px]="liveHeight()" animate.enter="app-fade-in"
         [style.grid-template-columns]="'repeat(' + layout.cols + ', minmax(0, 1fr))'"
         [style.grid-template-rows]="'repeat(' + layout.rows + ', ' + getRowHeight() + 'px)'">
         @for (cell of layout.cells; track $index) {
-          <div class="cell"
+          <div class="cell view-corner-host"
             [style.grid-column]="(cell.col + 1) + ' / span ' + cell.colSpan"
             [style.grid-row]="(cell.row + 1) + ' / span ' + cell.rowSpan">
             @if (getCameraPage($index); as camera) {
-              <live [cameraId]="camera.id" [cameraName]="camera.name" [viewHeightPx]="getCellHeight(cell)" [mux]="mux" [snapshotMode]="isSnapshotMode()"
+              <live [cameraId]="camera.id" [cameraName]="camera.name" [viewHeightPx]="getCellHeight(cell)" [mux]="mux" [snapshotMode]="isSnapshotMode()" [showStatus]="true"
                 (dblclick)="liveDoubleClick($index)" (click)="liveSingleClick()"></live>
+              <button type="button" class="view-corner-button" matTooltip="Single camera layout" aria-label="Single camera layout"
+                (click)="showSingleScreen($index)" (dblclick)="$event.stopPropagation()">
+                <span><i class="fas fa-expand"></i></span>
+              </button>
             }
           </div>
         }
@@ -164,12 +172,17 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
     readonly livemEl = viewChild<ElementRef>('livem');
 
     readonly layouts = LIVE_LAYOUTS;
-    readonly windowHeight = signal(0);
+    readonly liveGridEl = viewChild<ElementRef>('live');
+    // Grid height: from its top to the bottom of the viewport
+    readonly liveHeight = signal(0);
 
     cameras: CameraSettings[] = null;
+    // All cameras, cameras of the selected tag are shown
+    private allCameras: CameraSettings[] = null;
     errorMessage: string = null;
     currentPage: number = 0;
-    layout: LiveLayout = getLiveLayout(StorageUtils.getLiveLayout());
+    // Layout of the selected tag
+    layout: LiveLayout = getLiveLayout(StorageUtils.getLiveLayout(StorageUtils.getLiveTag()));
     // Single connection with MP4 streams of all cameras on the current page
     mux: LiveMux | null = null;
     private readonly useMp4 = !StorageUtils.getUseMjpegLiveView() && MsePlayer.getMediaSourceImpl() != null;
@@ -182,7 +195,14 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
         private loginService: LoginService,
         private camListService: CamListService,
         public windowRef: WindowRefService) {
-        this.windowHeight.set(windowRef.nativeWindow.innerHeight);
+        this.liveHeight.set(windowRef.nativeWindow.innerHeight);
+        afterEveryRender({ read: () => this.updateLiveHeight() });
+    }
+
+    updateLiveHeight() {
+        const el = this.liveGridEl()?.nativeElement;
+        if (el)
+            this.liveHeight.set(Utils.getHeightToViewportBottom(el));
     }
 
     ngOnInit() {
@@ -203,6 +223,20 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
             let bottom = params['bottom'];
             if (bottom) {
                 this.scrollBottom();
+            }
+            // '/livem?tag=<name>' from navigation rail. Empty - all cameras.
+            const tag = params['tag'];
+            if (tag !== undefined) {
+                StorageUtils.setLiveTag(tag === '' ? null : tag);
+                this.layout = getLiveLayout(StorageUtils.getLiveLayout(StorageUtils.getLiveTag()));
+                if (this.allCameras != null) {
+                    this.applyTag();
+                    if (this.showSingleCamera())
+                        return;
+                    this.currentPage = 0;
+                    this.updateMux();
+                    this.changeDetectorRef.markForCheck();
+                }
             }
         });
     }
@@ -259,7 +293,7 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
 
     getRowHeight(): number {
         const rows = this.layout.rows;
-        return Math.floor((this.windowHeight() - LiveMultipleComponent.GAP_PX * (rows + 1)) / rows);
+        return Math.floor((this.liveHeight() - LiveMultipleComponent.GAP_PX * (rows + 1)) / rows);
     }
 
     getCellHeight(cell: LiveLayoutCell): number {
@@ -270,7 +304,7 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
         // Keep the first camera of the current page visible
         const firstCamera = this.currentPage * this.getCamerasPerPage();
         this.layout = layout;
-        StorageUtils.setLiveLayout(layout.id);
+        StorageUtils.setLiveLayout(layout.id, StorageUtils.getLiveTag());
         this.currentPage = Math.floor(firstCamera / this.getCamerasPerPage());
         this.updateMux();
     }
@@ -322,10 +356,6 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
         this.updateMux();
     }
 
-    showSingleScreenLastSelected() {
-        this.router.navigate(['/live']);
-    }
-
     showSingleScreen(index: number) {
         StorageUtils.setLastCameraSelected(this.getCameraPage(index).id);
         if (document.documentElement.scrollTop > 0)
@@ -345,7 +375,11 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
     processCamList(cameras: CameraSettings[]) {
         console.log('processCamList()');
         if (cameras) {
-            this.cameras = cameras;
+            this.allCameras = cameras;
+            this.applyTag();
+            if (this.showSingleCamera())
+                return;
+            cameras = this.cameras;
             console.log('Total cameras: ' + cameras.length);
             // Show page with camera selected in single camera layout, e.g. camera 5 in 2x2 -> page 2
             const index = cameras.findIndex(c => c.id === StorageUtils.getLastCameraSelected());
@@ -354,6 +388,21 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
         } else {
             console.log('No cameras found.');
         }
+    }
+
+    // Tag with a single camera is always shown in single camera layout
+    private showSingleCamera(): boolean {
+        const enabled = this.cameras.filter(c => c.enabled);
+        if (StorageUtils.getLiveTag() == null || enabled.length != 1)
+            return false;
+        StorageUtils.setLastCameraSelected(enabled[0].id);
+        this.router.navigate(['/live'], { replaceUrl: true });
+        return true;
+    }
+
+    // Shows cameras of the tag selected in navigation rail
+    private applyTag() {
+        this.cameras = CameraSettings.filterByTag(this.allCameras, StorageUtils.getLiveTag());
     }
 
     scrollTop() {

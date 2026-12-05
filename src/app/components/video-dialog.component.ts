@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewInit, ElementRef, ChangeDetectionStrategy, inject, viewChild } from '@angular/core';
+import { Component, ChangeDetectorRef, OnInit, AfterViewInit, ElementRef, ChangeDetectionStrategy, inject, viewChild } from '@angular/core';
 import { MatDialog, MatDialogTitle, MatDialogClose, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
 import videojs from 'video.js';
@@ -16,7 +16,7 @@ export interface VideoDialogData {
     <table style="border-spacing:3px;border-collapse:separate;width:100%;">
       <tr>
         <td width="90%">
-          <div mat-dialog-title style="margin: auto;">{{data.title}}
+          <div mat-dialog-title style="margin: auto; font: var(--mat-sys-title-medium);">{{data.title}}
             @if (videoError) {
               <span style="color:red">Video loading error!</span>
             }</div>
@@ -27,11 +27,25 @@ export interface VideoDialogData {
         </tr>
       </table>
     
-      <video animate.enter="app-fade-in" #component id='mp4video' class="video-js vjs-default-skin vjs-big-play-centered"
-        controls (error)="handleVideoError()" (playing)="handleVideoPlaying()" poster="{{data.imageUrl}}"
-        data-setup='{"playbackRates": [0.1, 0.5, 1, 2, 3]}'>
-      </video>
+        <!-- Player fills the box. Box height is limited, so the dialog never gets a scrollbar. -->
+      <div class="video-box" [style.aspect-ratio]="aspectRatio">
+        <video animate.enter="app-fade-in" #component id='mp4video' class="video-js vjs-default-skin vjs-big-play-centered"
+          controls (error)="handleVideoError()" (playing)="handleVideoPlaying()" poster="{{data.imageUrl}}"
+          data-setup='{"playbackRates": [0.1, 0.5, 1, 2, 3]}'>
+        </video>
+      </div>
     `,
+    styles: [`
+    .video-box {
+      width: 100%;
+      /* Leaves space for the title and dialog paddings */
+      max-height: calc(100vh - 160px);
+      /* With aspect-ratio, min-height: auto is the content height, which overrides max-height */
+      min-height: 0;
+      overflow: hidden;
+      background: #000;
+    }
+    `],
     changeDetection: ChangeDetectionStrategy.Eager,
     imports: [MatDialogTitle, MatIconButton, MatDialogClose]
 })
@@ -41,6 +55,10 @@ export class VideoDialogComponent implements OnInit, AfterViewInit {
 
     player: any;
     videoError = false;
+    // Updated from video size when loaded
+    aspectRatio = '16 / 9';
+
+    private readonly changeDetectorRef = inject(ChangeDetectorRef);
 
     constructor(public dialog: MatDialog) {
         this.player = false;
@@ -56,18 +74,22 @@ export class VideoDialogComponent implements OnInit, AfterViewInit {
     }
 
     ngOnInit() {
-        this.fitToContainerWidth(this.componentEl().nativeElement);
-    }
-
-    private fitToContainerWidth(element) {
-        // TODO: document.documentElement.clientWidth is refreshed only after refresh button pressed in browser.
-        element.width = document.documentElement.clientWidth * 0.6;
     }
 
     ngAfterViewInit() {
       // console.log('ngAfterViewInit');
         // const self = this;
-        this.player = videojs(document.getElementById('mp4video'));
+        // Fluid mode made the dialog flicker: video height depends on the dialog width, which changes
+        // when the vertical scrollbar appears/disappears. Player fills the box of limited height instead.
+        this.player = videojs(document.getElementById('mp4video'), { fill: true });
+        this.player.on('loadedmetadata', () => {
+            const w = this.player.videoWidth();
+            const h = this.player.videoHeight();
+            if (w > 0 && h > 0) {
+                this.aspectRatio = `${w} / ${h}`;
+                this.changeDetectorRef.markForCheck();
+            }
+        });
         // console.log(this.player);
         this.player.muted(true);
         this.player.src({

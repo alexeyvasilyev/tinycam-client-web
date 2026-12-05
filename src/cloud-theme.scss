@@ -203,6 +203,10 @@ html {
   @include mat.card-overrides((
     subtitle-text-color: $_sys-hint,
   ));
+  // M3 limits dialogs to 560px. Let the dialog config (maxWidth, 80vw by default) decide, as in M2.
+  @include mat.dialog-overrides((
+    container-max-width: 100%,
+  ));
   @include mat.datepicker-overrides((
     calendar-container-background-color: $_sys-surface,
     calendar-body-label-text-color: $_sys-hint,

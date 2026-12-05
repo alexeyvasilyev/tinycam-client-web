@@ -30,9 +30,14 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
     // animations: [animateFactory(150, 0, 'ease-in')],
     styles: [`
     .event-image {
-      width: 400px;
-      min-height: 224px;
+      display: block;
+      width: 300px;
+      min-height: 168px;
       background: #616161;
+    }
+    /* display: block overrides [hidden] attribute */
+    .event-image[hidden], .event-video[hidden] {
+      display: none;
     }
     .middle {
       position: absolute;
@@ -56,12 +61,16 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
     }
     .event-image-container {
       position: relative;
-      max-width: 400px;
+      max-width: 300px;
       transition: .5s ease;
     }
     .event-video {
+      /* Inline video adds a baseline gap below, card grew on hover */
+      display: block;
       background: #616161;
-      width: 400px;
+      width: 300px;
+      /* Video of other aspect ratio than preview is letterboxed */
+      object-fit: contain;
     }
     .preloadProgress {
       background: #616161;
@@ -80,16 +89,23 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
     .img:hover {
       cursor: pointer;
     }
+    /* Preview, event info and actions (vertically centered at the right) */
     .container {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 0 20px;
       padding: 4px 4px;
-      height: auto;
-      overflow: hidden;
     }
     .right {
+      flex: 1;
+      min-width: 0;
     }
-    .left {
-      float: left;
-      margin-right: 20px;
+    .actions {
+      display: flex;
+      gap: 15px;
+      align-self: center;
+      padding-right: 16px;
     }
 `],
     template: `
@@ -101,13 +117,20 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
             <div (click)="openDialog()" class="left img" (mouseleave)="videoPlaying=false; videoLoading=false; loadedPercent=0;">
               @if (autoplayOnHover) {
                 <div>
-                  <div class="event-image-container" [hidden]="videoPlaying" (mouseleave)="stopProgressBar()">
-                    <img class="event-image" alt="Video" src="{{getEventImageUrl()}}" (mouseover)="startPlayer($event)" />
-                    <div class="middle circle" [ngStyle]="{'opacity': 0.5 - loadedPercent / 100}">
-                      <div class="middle">
-                        <i class="fas fa-play-circle fa-5x" style="color:white;"></i>
+                  <div class="event-image-container" [hidden]="videoPlaying" (mouseenter)="startPlayer($event)" (mouseleave)="stopProgressBar()">
+                    <img class="event-image" alt="Video" src="{{getEventImageUrl()}}" [hidden]="imageFailed" (load)="onImageLoad(true)" (error)="onImageLoad(false)" />
+                    <!-- Placeholder of the same size instead of broken image -->
+                    @if (imageFailed) {
+                      <div class="event-image"></div>
+                    }
+                    <!-- Play icon is shown only if there is no preview -->
+                    @if (!imageLoaded) {
+                      <div class="middle circle" [ngStyle]="{'opacity': 0.5 - loadedPercent / 100}">
+                        <div class="middle">
+                          <i class="fas fa-play-circle fa-5x" style="color:white;"></i>
+                        </div>
                       </div>
-                    </div>
+                    }
                   </div>
                   @if (videoLoading) {
                     <div class="preloadProgress" [ngStyle]="{'width': loadedPercent + 'px'}"></div>
@@ -115,7 +138,7 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
                   <!-- <div class="marker-overlays">10</div> -->
                   @if (videoPlaying || videoLoading) {
                     <video [hidden]="!videoPlaying"
-                      class="event-video" autoplay preload="auto" (mouseleave)="stopPlayer($event)" poster="{{imageUrl}}" (canplaythrough)="videoLoaded($event)">
+                      class="event-video" [style.height.px]="previewHeight" autoplay muted [muted]="true" playsinline preload="auto" (mouseleave)="stopPlayer($event)" poster="{{imageUrl}}" (canplaythrough)="videoLoaded($event)">
                       <source src="{{getEventVideoUrl()}}" type="video/mp4">
                       Your browser does not support the video tag.
                     </video>
@@ -125,26 +148,31 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
               @if (!autoplayOnHover) {
                 <div>
                   <div class="event-image-container">
-                    <img class="event-image" src="{{imageUrl}}"/>
-                    <div class="middle circle" style="opacity: 0.5;">
-                      <div class="middle">
-                        <i class="fas fa-play-circle fa-5x" style="color:white;"></i>
+                    <img class="event-image" src="{{imageUrl}}" [hidden]="imageFailed" (load)="onImageLoad(true)" (error)="onImageLoad(false)"/>
+                    @if (imageFailed) {
+                      <div class="event-image"></div>
+                    }
+                    @if (!imageLoaded) {
+                      <div class="middle circle" style="opacity: 0.5;">
+                        <div class="middle">
+                          <i class="fas fa-play-circle fa-5x" style="color:white;"></i>
+                        </div>
                       </div>
-                    </div>
+                    }
                   </div>
                 </div>
               }
             </div>
             <div class="right">
               <div>
-                <span style="color:var(--app-text);font-weight:bold;">{{number() + 1}}. {{getEventTitle()}}</span>
+                <span style="color:var(--app-text);font-weight:bold;">{{number() + 1}}. @if (cameraName()) {{{cameraName()}} · }{{getEventTitle()}}</span>
                 @if (eventPinned) {
                   <span class="app-chip" style="margin-left:10px; background-color:#0D47A1">Pinned</span>
                 }
                 @if (getEventTitleHint() != null) {
                   <span class="app-chip" style="margin-left:10px; background-color:{{getEventTitleHintColor()}}">{{getEventTitleHint()}}</span>
                 }
-                <div class="app-text-dark-secondary" style="padding-bottom: 10px">
+                <div class="app-text-dark-secondary">
                   @if (isThisHour()) {
                     <div >
                       {{getLocalDateTime() | timeAgo}}
@@ -158,21 +186,19 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
                       {{getLocalDateTimeFormatted()}}
                     }
                   }
-                  @if (actionCommands()) {
-                    <div style="padding: 20px">
-                      @if (eventPinned) {
-                        <span>
-                          <button mat-flat-button (click)="pinUnpinEvent(false)" matTooltip="Unpin event" style="margin-right:15px"><i class="fas fa-thumbtack fa-lg"></i></button>
-                        </span>
-                      } @else {
-                        <button mat-raised-button (click)="pinUnpinEvent(true)" matTooltip="Pin event" style="margin-right:15px"><i class="fas fa-thumbtack fa-lg"></i></button>
-                      }
-                      <button mat-raised-button (click)="deleteEvent()" matTooltip="Delete event"><i class="fas fa-trash fa-lg"></i></button>
-                    </div>
-                  }
                 </div>
               </div>
             </div>
+            @if (actionCommands()) {
+              <div class="actions">
+                @if (eventPinned) {
+                  <button mat-flat-button (click)="pinUnpinEvent(false)" matTooltip="Unpin event"><i class="fas fa-thumbtack fa-lg"></i></button>
+                } @else {
+                  <button mat-raised-button (click)="pinUnpinEvent(true)" matTooltip="Pin event"><i class="fas fa-thumbtack fa-lg"></i></button>
+                }
+                <button mat-raised-button (click)="deleteEvent()" matTooltip="Delete event"><i class="fas fa-trash fa-lg"></i></button>
+              </div>
+            }
           </div>
         </mat-card-content>
       </mat-card>
@@ -190,6 +216,16 @@ export class EventComponent implements OnInit {
     private readonly changeDetectorRef = inject(ChangeDetectorRef);
 
     autoplayOnHover = false;
+    // Event preview image loaded. Play icon is shown over the image placeholder otherwise.
+    imageLoaded = false;
+    imageFailed = false;
+    // Height of preview image (or placeholder) replaced by video on hover
+    previewHeight: number | null = null;
+
+    onImageLoad(loaded: boolean) {
+        this.imageLoaded = loaded;
+        this.imageFailed = !loaded;
+    }
     videoPlaying = false;
     videoLoading = false;
     private timerSubscription;
@@ -208,6 +244,8 @@ export class EventComponent implements OnInit {
 
     readonly event = input<EventRecord>(undefined);
     readonly number = input<number>(undefined);
+    // Shown for events of all cameras, null otherwise
+    readonly cameraName = input<string | null>(null);
     readonly actionCommands = input<boolean>(undefined);
 
     ngOnInit() {
@@ -311,10 +349,10 @@ export class EventComponent implements OnInit {
       this.timerSubscription = setTimeout(() => {
         //this.loadedPercent = 500;
           let t = (Date.now() - this.timerSubscriptionStartedTime) / 1000;
-          this.loadedPercent = Math.min(t * 40, 400);
+          this.loadedPercent = Math.min(t * 30, 300); // progress bar width in px, as preview width
           this.changeDetectorRef.markForCheck();
           // console.log('Time: ' + t);
-          if (this.timerSubscriptionStartedTime > 0 && this.loadedPercent < 400)
+          if (this.timerSubscriptionStartedTime > 0 && this.loadedPercent < 300)
               this.startProgressBarTimer();
       }, 100);
     }
@@ -333,6 +371,10 @@ export class EventComponent implements OnInit {
     startPlayer(event): void {
         //console.log("startPlayer()");
         // var target = event.target || event.srcElement;
+        // Video takes the same height as the preview, so the card height doesn't change
+        const target = event.target as HTMLElement;
+        if (target && target.offsetHeight > 0)
+            this.previewHeight = target.offsetHeight;
         this.videoLoading = true;
         this.startProgressBar();
         //target.hidden = true;
@@ -434,14 +476,14 @@ export class EventComponent implements OnInit {
         // const config = {
         //   width: '100%',
         // };
-        const title = this.getEventTitle();
+        const title = (this.cameraName() ? this.cameraName() + ' · ' : '') + this.getEventTitle();
         const data: VideoDialogData = {
             title: (title == null ? "" : title) +
                 " (" + this.getLocalDateTimeFormatted() + ")",//'Duration - ' + (this.duration / 1000).toFixed() + ' sec';
             videoUrl: this.getEventVideoUrl(),
             //imageUrl: this.getEventImageUrl(),
         };
-        this.dialog.open(VideoDialogComponent, { data });//, config);
+        this.dialog.open(VideoDialogComponent, { data, width: '80vw', maxWidth: '80vw' });
     }
 
 }

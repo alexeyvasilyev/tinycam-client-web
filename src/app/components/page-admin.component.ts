@@ -41,7 +41,7 @@ import { MatButton } from '@angular/material/button';
     template: `
       <header [selected]="3" [isAdmin]=true></header>
       <div #component class="app-container">
-        <h2 class="mat-h2" style="padding-top:20px">Admin information</h2>
+        <h2 style="font: var(--mat-sys-title-large); padding-top:20px">Admin information</h2>
       
         <mat-card>
           <mat-card-content style="display:table; width:100%;">

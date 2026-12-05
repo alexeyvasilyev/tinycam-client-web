@@ -1,4 +1,4 @@
-import { Component, ElementRef, ChangeDetectionStrategy, viewChild } from '@angular/core';
+import { Component, ElementRef, ChangeDetectionStrategy, viewChild, signal, computed, afterEveryRender } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { CamListSelectionComponent } from './cam-list-selection.component';
 import { CamListService, GenericService, LoginService, StatusService, WindowRefService } from '../services';
@@ -10,6 +10,7 @@ import { Router, Params, ActivatedRoute, RouterLink } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { HttpErrorResponse } from '@angular/common/http';
 import Utils from '../utils';
+import StorageUtils from '../utils-storage';
 import * as nipplejs from 'nipplejs';
 import { Observable } from 'rxjs';
 import { MatCard } from '@angular/material/card';
@@ -24,7 +25,10 @@ import { LiveComponent } from './live.component';
     selector: 'live-cam-list',
     host: {
         '(document:keydown)': 'handleKeyDown($event)',
-        '(document:keyup)': 'handleKeyUp($event)'
+        '(document:keyup)': 'handleKeyUp($event)',
+        '(window:resize)': 'updateLiveHeight()',
+        '(document:fullscreenchange)': 'onFullScreenChange()',
+        '(document:webkitfullscreenchange)': 'onFullScreenChange()'
     },
     styles: [`
     .full-width {
@@ -40,27 +44,65 @@ import { LiveComponent } from './live.component';
         margin: 2px 2px;
         font-size: 18px;
     }
+    .joystick-icon {
+        width: 22px;
+        height: 22px;
+        vertical-align: middle;
+    }
+    .rec-icon {
+        width: 20px;
+        height: 20px;
+        vertical-align: middle;
+    }
+    /* Colors of tinyCam Monitor app buttons: btn_record_on (btn_action_red)
+       and btn_audio_receive_on (red theme accent, material_red_400) */
+    .rec-button.rec-on:not([disabled]) {
+        background-color: #FF0000C8; /* Android #C8FF0000 (ARGB) */
+        color: #ffffff;
+    }
+    .audio-button.audio-on:not([disabled]) {
+        background-color: #EF5350;
+        color: #ffffff;
+    }
     .live-button:hover {
         background-color: #424242;
         box-shadow: 0 0 2px rgba(0,0,0,.12), 0 2px 2px rgba(0,0,0,.2);
     }
+    /* Toolbar, same height in live and livem */
     .live-container {
+        margin-top: 10px;
         margin-left: 10px;
         margin-right: 10px;
         margin-bottom: 2px;
-        height: auto;
-        overflow: hidden;
+        min-height: 56px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
      }
     .live-right {
-         width: auto;
-         float: right;
-         height: 100%;
+         flex: none;
          text-align: center;
     }
+    /* Shrinks before the buttons wrap to the next line */
     .live-left {
-        float: left;
-        width: auto;
-        overflow: hidden;
+        flex: 1 1 210px;
+        max-width: 390px;
+    }
+    .live-view {
+        position: relative;
+        background-color: #212121;
+        overflow: auto;
+    }
+    /* Full screen fallback if Fullscreen API is not supported (iPhone) */
+    .live-view.pseudo-full-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+    }
+    /* Up to twice the default mat-form-field width (180px) */
+    .camera-select {
+        width: 100%;
     }
   `],
     template: `
@@ -79,7 +121,7 @@ import { LiveComponent } from './live.component';
                   @if (cameras.length > 1) {
                     <div>
                       <div style="margin:0px 15px;">
-                        <mat-form-field color="accent">
+                        <mat-form-field color="accent" class="camera-select" subscriptSizing="dynamic">
                           <mat-select [(value)]="cameraSelected" (selectionChange)="onSelected($event.value)" placeholder="Camera view">
                             @for (camera of cameras; track camera) {
                               <mat-option [value]="camera">
@@ -102,23 +144,38 @@ import { LiveComponent } from './live.component';
                       }
                     </span>
                   }
+                  @if (isRecordingSupported()) {
+                    <span style="margin-right:20px">
+                      <!-- Recording works while camera is streamed by web server, not saved on app restart -->
+                      <!-- Same icons as recording button in tinyCam Monitor app (btn_record_on/off) -->
+                      @if (status.recordingWeb) {
+                        <button mat-flat-button class="live-button rec-button rec-on" [disabled]="recRequestRunning" (click)="startStopRecording()" matTooltip="Stop recording">
+                          <svg class="rec-icon" viewBox="0 0 256 256" aria-hidden="true"><path [attr.d]="REC_ON_ICON_PATH" fill="currentColor"/></svg>
+                        </button>
+                      } @else {
+                        <button mat-raised-button class="live-button rec-button" [disabled]="recRequestRunning" (click)="startStopRecording()" matTooltip="Start recording while live view is opened">
+                          <svg class="rec-icon" viewBox="0 0 256 256" aria-hidden="true"><path [attr.d]="REC_OFF_ICON_PATH" fill="currentColor"/></svg>
+                        </button>
+                      }
+                    </span>
+                  }
                   @if (isAudioListeningSupported()) {
                     <span style="margin-right:20px">
                       <!-- Audio is played by live view (MP4 audio track or WAV for MJPEG) -->
                       @if (audioShown) {
-                        <button mat-flat-button class="live-button" (click)="showHideAudio()" matTooltip="Stop audio"><i class="fas fa-volume-up"></i></button>
+                        <button mat-flat-button class="live-button audio-button audio-on" (click)="showHideAudio()" matTooltip="Stop audio"><svg class="rec-icon" viewBox="0 0 256 256" aria-hidden="true"><path [attr.d]="AUDIO_ON_ICON_PATH" fill="currentColor"/></svg></button>
                       } @else {
-                        <button mat-raised-button class="live-button" (click)="showHideAudio()" matTooltip="Play audio"><i class="fas fa-volume-mute"></i></button>
+                        <button mat-raised-button class="live-button" (click)="showHideAudio()" matTooltip="Play audio"><svg class="rec-icon" viewBox="0 0 256 256" aria-hidden="true"><path [attr.d]="AUDIO_OFF_ICON_PATH" fill="currentColor"/></svg></button>
                       }
                     </span>
                   }
                   <span style="margin-right:20px;">
                     @if (nippleShown) {
                       <span>
-                        <button mat-flat-button class="live-button" (click)="showHideJoystick()" matTooltip="Hide joystick"><i class="far fa-dot-circle"></i></button>
+                        <button mat-flat-button class="live-button" (click)="showHideJoystick()" matTooltip="Hide joystick"><svg class="joystick-icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="JOYSTICK_ICON_PATH" fill="currentColor"/></svg></button>
                       </span>
                     } @else {
-                      <button mat-raised-button class="live-button" [disabled]="!isPtzPanTiltSupported()" (click)="showHideJoystick()" matTooltip="Show joystick"><i class="far fa-dot-circle"></i></button>
+                      <button mat-raised-button class="live-button" [disabled]="!isPtzPanTiltSupported()" (click)="showHideJoystick()" matTooltip="Show joystick"><svg class="joystick-icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="JOYSTICK_ICON_PATH" fill="currentColor"/></svg></button>
                     }
                   </span>
                   <button mat-raised-button class="live-button" [disabled]="!isPtzPresetsSupported()" (click)="gotoPreset(1)" matTooltip="Go to preset 1">1</button>
@@ -161,16 +218,29 @@ import { LiveComponent } from './live.component';
                       <span>Info</span>
                     </button>
                   </mat-menu>
-                  <button mat-raised-button class="live-button" style="margin-left:20px;" matTooltip="Multiple cameras layout" (click)="showMultipleScreen()">
-                    <i class="fas fa-th-large"></i>
-                  </button>
+                  <!-- Single camera (e.g. tag with 1 camera) has no multiple cameras layout -->
+                  @if (cameras.length > 1) {
+                    <button mat-raised-button class="live-button" style="margin-left:20px;" matTooltip="Multiple cameras layout" (click)="showMultipleScreen()">
+                      <i class="fas fa-th-large"></i>
+                    </button>
+                  }
                   <!-- <button mat-raised-button class="live-button" (click)="toggleFullScreen()" style="margin-left:20px;" matTooltip="Full screen">
                   <i class="fas fa-expand-alt"></i>
                 </button> -->
               </div>
             </div>
-            <div #live style="background-color: #212121; overflow: auto;" [style.height.px]="getLiveHeight()" animate.enter="app-fade-in">
-              <live [cameraId]="cameraSelected.id" [cameraName]="cameraSelected.name" [audio]="audioShown" [viewHeightPx]="getLiveHeight()" (dblclick)="liveDoubleClick()" (click)="liveSingleClick()"></live>
+            <div #live class="live-view view-corner-host" [class.pseudo-full-screen]="pseudoFullScreen()"
+              [class.controls-visible]="isFullScreen() && controlsVisible()" [style.height.px]="getLiveHeight()"
+              (mousemove)="showControls()" animate.enter="app-fade-in">
+              <live [cameraId]="cameraSelected.id" [cameraName]="cameraSelected.name" [audio]="audioShown" [viewHeightPx]="getLiveHeight()" [showStatus]="true" (dblclick)="liveDoubleClick()" (click)="liveSingleClick()"></live>
+              <button type="button" class="view-corner-button" [attr.aria-label]="isFullScreen() ? 'Exit full screen' : 'Full screen'"
+                [matTooltip]="isFullScreen() ? '' : 'Full screen'" (click)="toggleFullScreen()" (dblclick)="$event.stopPropagation()">
+                @if (isFullScreen()) {
+                  <span><i class="fas fa-compress"></i></span>
+                } @else {
+                  <span><i class="fas fa-expand"></i></span>
+                }
+              </button>
             </div>
           </div>
         } @else {
@@ -196,13 +266,22 @@ export class LiveCamListComponent extends CamListSelectionComponent {
     readonly joystickEl = viewChild<ElementRef>('joystick');
 
     windowInnerHeight = this.windowRef.nativeWindow.innerHeight;
+    // Live view height: from its top to the bottom of the viewport
+    readonly liveHeight = signal(this.windowRef.nativeWindow.innerHeight);
+    // Live view shown full screen via Fullscreen API or CSS fallback (pseudoFullScreen)
+    private readonly apiFullScreen = signal(false);
+    readonly pseudoFullScreen = signal(false);
+    readonly isFullScreen = computed(() => this.apiFullScreen() || this.pseudoFullScreen());
+    // Full screen button is shown after mouse move and hidden after CONTROLS_HIDE_MSEC
+    readonly controlsVisible = signal(false);
+    private controlsTimer = null;
+    private static readonly CONTROLS_HIDE_MSEC = 2500;
     private timerSubscription;
     private nipple = null;
     nippleShown = false;
     audioShown = false;
     status: Status = new Status();
     private timerClick;
-    private showSnackBarOnStart = true;
 
     REQUEST_PTZ = '/axis-cgi/com/ptz.cgi';
     REQUEST_LED = '/axis-cgi/io/lightcontrol.cgi';
@@ -226,6 +305,48 @@ export class LiveCamListComponent extends CamListSelectionComponent {
         protected camListService: CamListService,
         private windowRef: WindowRefService) {
             super(router, loginService, camListService);
+            // Toolbar height may change after any render (camera list loaded, buttons shown)
+            afterEveryRender({ read: () => this.updateLiveHeight() });
+    }
+
+    updateLiveHeight() {
+        const el = this.liveEl()?.nativeElement;
+        if (!el)
+            return;
+        if (this.isFullScreen())
+            this.liveHeight.set(this.windowRef.nativeWindow.innerHeight);
+        else
+            this.liveHeight.set(Utils.getHeightToViewportBottom(el));
+    }
+
+    toggleFullScreen() {
+        const el = this.liveEl()?.nativeElement;
+        if (!el)
+            return;
+        if (this.isFullScreen()) {
+            if (this.pseudoFullScreen())
+                this.pseudoFullScreen.set(false);
+            else
+                Utils.cancelFullScreen();
+        } else if (Utils.isFullScreenSupported(el)) {
+            Utils.startFullScreen(el);
+        } else {
+            this.pseudoFullScreen.set(true);
+        }
+        this.updateLiveHeight();
+    }
+
+    onFullScreenChange() {
+        const el = this.liveEl()?.nativeElement;
+        this.apiFullScreen.set(el != null && Utils.getFullScreenElement() === el);
+        this.updateLiveHeight();
+    }
+
+    showControls() {
+        this.controlsVisible.set(true);
+        if (this.controlsTimer)
+            clearTimeout(this.controlsTimer);
+        this.controlsTimer = setTimeout(() => this.controlsVisible.set(false), LiveCamListComponent.CONTROLS_HIDE_MSEC);
     }
 
     liveSingleClick() {
@@ -243,7 +364,7 @@ export class LiveCamListComponent extends CamListSelectionComponent {
     }
 
     getLiveHeight(): number {
-        return this.windowRef.nativeWindow.innerHeight;
+        return this.liveHeight();
     }
 
     isAudioListeningSupported(): boolean {
@@ -283,6 +404,8 @@ export class LiveCamListComponent extends CamListSelectionComponent {
     }
 
     showMultipleScreen() {
+        if (this.cameras == null || this.cameras.length <= 1)
+            return;
         if (document.documentElement.scrollTop > 0)
             this.router.navigate(['/livem'], { queryParams: { bottom: "yes" } });
         else
@@ -299,6 +422,49 @@ export class LiveCamListComponent extends CamListSelectionComponent {
             this.nipple.destroy();
             this.nipple = null;
         }
+    }
+
+    recRequestRunning = false;
+    // Pan/tilt button icon of tinyCam Monitor app (ic_camera_control_white_24dp)
+    readonly JOYSTICK_ICON_PATH = 'M9,12C9,11.19 9.3,10.5 9.89,9.89C10.5,9.3 11.19,9 12,9C12.81,9 13.5,9.3 14.11,9.89C14.7,10.5 15,11.19 15,12C15,12.81 14.7,13.5 14.11,14.11C13.5,14.7 12.81,15 12,15C11.19,15 10.5,14.7 9.89,14.11C9.3,13.5 9,12.81 9,12M5.53,8.44L7.31,10.22L5.53,12L7.31,13.78L5.53,15.56L2,12L5.53,8.44M8.44,18.47L10.22,16.69L12,18.47L13.78,16.69L15.56,18.47L12,22L8.44,18.47M18.47,15.56L16.69,13.78L18.47,12L16.69,10.22L18.47,8.44L22,12L18.47,15.56M15.56,5.53L13.78,7.31L12,5.53L10.22,7.31L8.44,5.53L12,2L15.56,5.53Z';
+    // Icons of tinyCam Monitor app (ic_video_camera_fill_white_20dp, ic_video_camera_slash_fill_white_20dp)
+    // Audio receive on/off icons of tinyCam Monitor app (ic_speaker_high_fill_white_20dp, ic_speaker_x_fill_white_20dp)
+    readonly AUDIO_ON_ICON_PATH = 'M160,32.25L160,223.69a8.29,8.29 0,0 1,-3.91 7.18,8 8,0 0,1 -9,-0.56l-65.57,-51A4,4 0,0 1,80 176.16L80,79.84a4,4 0,0 1,1.55 -3.15l65.57,-51a8,8 0,0 1,10 0.16A8.27,8.27 0,0 1,160 32.25ZM60,80L32,80A16,16 0,0 0,16 96v64a16,16 0,0 0,16 16L60,176a4,4 0,0 0,4 -4L64,84A4,4 0,0 0,60 80ZM186.77,100.84a8,8 0,0 0,-0.72 11.3,24 24,0 0,1 0,31.72 8,8 0,1 0,12 10.58,40 40,0 0,0 0,-52.88A8,8 0,0 0,186.74 100.84ZM227.66,74.67a8,8 0,1 0,-11.92 10.66,64 64,0 0,1 0,85.34 8,8 0,1 0,11.92 10.66,80 80,0 0,0 0,-106.66Z';
+    readonly AUDIO_OFF_ICON_PATH = 'M245.66,146.34a8,8 0,0 1,-11.32 11.32L216,139.31l-18.34,18.35a8,8 0,0 1,-11.32 -11.32L204.69,128l-18.35,-18.34a8,8 0,0 1,11.32 -11.32L216,116.69l18.34,-18.35a8,8 0,0 1,11.32 11.32L227.31,128ZM60,80L32,80A16,16 0,0 0,16 96v64a16,16 0,0 0,16 16L60,176a4,4 0,0 0,4 -4L64,84A4,4 0,0 0,60 80ZM157.15,25.85a8,8 0,0 0,-10 -0.16l-65.57,51A4,4 0,0 0,80 79.84v96.32a4,4 0,0 0,1.55 3.15l65.57,51a8,8 0,0 0,9 0.56,8.29 8.29,0 0,0 3.91,-7.18L160.03,32.25A8.27,8.27 0,0 0,157.12 25.85Z';
+    readonly REC_ON_ICON_PATH = 'M192,72L192,184a16,16 0,0 1,-16 16L32,200a16,16 0,0 1,-16 -16L16,72A16,16 0,0 1,32 56L176,56A16,16 0,0 1,192 72ZM250,72.25a8.23,8.23 0,0 0,-6.63 1.22L209.78,95.86A4,4 0,0 0,208 99.19v57.62a4,4 0,0 0,1.78 3.33l33.78,22.52a8,8 0,0 0,8.58 0.19,8.33 8.33,0 0,0 3.86,-7.17L256,80A8,8 0,0 0,250 72.25Z';
+    readonly REC_OFF_ICON_PATH = 'M256,80.23v95.45a8.33,8.33 0,0 1,-3.86 7.17,8 8,0 0,1 -8.58,-0.19l-33.78,-22.52a4,4 0,0 1,-1.78 -3.33V99.19a4,4 0,0 1,1.78 -3.32l33.78,-22.53a8,8 0,0 1,9.73 0.66A8.23,8.23 0,0 1,256 80.23ZM53.92,34.62A8,8 0,1 0,42.08 45.38L51.73,56H32A16,16 0,0 0,16 72V184a16,16 0,0 0,16 16H182.64l19.44,21.38a8,8 0,1 0,11.84 -10.76ZM185,155.07a4,4 0,0 0,7 -2.7V72a16,16 0,0 0,-16 -16H104a4,4 0,0 0,-3 6.69Z';
+
+    // Recording control is for admins only. Old servers don't send recording status and return 404 on request.
+    isRecordingSupported(): boolean {
+        return this.cameraSelected !== null && this.loginService.login.isAdmin();
+    }
+
+    startStopRecording() {
+        const camera = this.cameraSelected as CameraSettings;
+        const start = !this.status.recordingWeb;
+        this.recRequestRunning = true;
+        this.sendHttpGetRequest(`/api/v1/${start ? 'start' : 'stop'}_recording?cameraId=${camera.id}`)
+            .subscribe({
+                next: () => {
+                    this.recRequestRunning = false;
+                    // Camera could be switched while waiting
+                    if (this.cameraSelected === camera) {
+                        this.status.recordingWeb = start;
+                    }
+                    this.changeDetectorRef.markForCheck();
+                    this.snackBar.open(start ? `Recording started` : `Recording stopped`, null, {
+                        duration: 3000,
+                    });
+                },
+                error: (e: HttpErrorResponse) => {
+                    this.recRequestRunning = false;
+                    this.changeDetectorRef.markForCheck();
+                    const message = typeof e.error === 'string' && e.error.length > 0 ? e.error : e.message;
+                    this.snackBar.open(`Failed to ${start ? 'start' : 'stop'} recording. ${message}`, null, {
+                        duration: 6000,
+                    });
+                }
+            });
     }
 
     showHideAudio() {
@@ -342,16 +508,20 @@ export class LiveCamListComponent extends CamListSelectionComponent {
         // Check if '/live?bottom'
         this.activatedRoute.queryParams.subscribe((params: Params) => {
             let bottom = params['bottom'];
-            if (bottom) {
-                this.showSnackBarOnStart = false;
+            if (bottom)
                 this.scrollBottom();
-            }
+            // '/live?tag=<name>' from navigation rail for tag with a single camera.
+            // Page is reused if another tag is selected while it is opened.
+            if (params['tag'] !== undefined && this.allCameras != null)
+                this.applyTag();
         });
     }
 
     ngOnDestroy() {
         super.ngOnDestroy();
         this.stopUpdateTimer();
+        if (this.controlsTimer)
+            clearTimeout(this.controlsTimer);
     }
 
     openInfoDialog() {
@@ -389,17 +559,8 @@ export class LiveCamListComponent extends CamListSelectionComponent {
         });
     }
 
-    camerasLoaded() {
-        super.camerasLoaded();
-        if (this.showSnackBarOnStart) {
-            this.snackBar.openFromComponent(ScrollDownComponent, {
-                duration: 3000
-            });
-        }
-    }
-
     sendCameraMotionEvent() {
-        this.sendHttpGetRequest(`/axis-cgi/motion/createmotion.cgi?cameraId=${(this.cameraSelected as CameraSettings).id}`)
+        this.sendHttpGetRequest(`/api/v1/trigger_motion?cameraId=${(this.cameraSelected as CameraSettings).id}`)
             .subscribe({
                 next: () => {
                     this.snackBar.open(`Motion event triggered`, null, {
@@ -637,6 +798,8 @@ export class LiveCamListComponent extends CamListSelectionComponent {
         if (event.repeat) return;
         // console.log("Key down: " + event.key);
         switch(event.key) {
+            // Browser exits Fullscreen API mode on Escape itself
+            case "Escape": if (this.pseudoFullScreen()) this.toggleFullScreen(); break;
             case "ArrowUp": this.scrollTop(); event.preventDefault(); break;
             case "ArrowDown": this.scrollBottom(); event.preventDefault(); break;
             case "ArrowLeft": this.switchPrevCamera(true); break;
@@ -720,7 +883,30 @@ export class LiveCamListComponent extends CamListSelectionComponent {
             this.nipple = null;
         }
         this.audioShown = false;
+        // Previous camera status (motion, recording) is not shown till the next status update
+        this.status = new Status();
         super.onSelected(camera);
+    }
+
+    // All cameras, cameras of the selected tag are shown
+    private allCameras: CameraSettings[] = null;
+
+    // Cameras of the tag selected in navigation rail, as in app single camera view
+    override processCamList(cameras: CameraSettings[]) {
+        this.allCameras = cameras;
+        super.processCamList(CameraSettings.filterByTag(cameras, StorageUtils.getLiveTag()));
+    }
+
+    // Selected tag changed, shows camera selected in navigation rail
+    private applyTag() {
+        this.cameras = CameraSettings.filterByTag(this.allCameras, StorageUtils.getLiveTag());
+        const camId = StorageUtils.getLastCameraSelected();
+        const camera = this.cameras.find(c => c.id === camId) ?? this.cameras[0];
+        if (camera != null && camera !== this.cameraSelected) {
+            this.cameraSelected = camera;
+            this.onSelected(camera);
+        }
+        this.changeDetectorRef.markForCheck();
     }
 
     processStatus(status: Status) {
@@ -767,10 +953,3 @@ export class LiveCamListComponent extends CamListSelectionComponent {
 
 }
 
-@Component({
-    template: `
-  <span>Scroll down <i class="fas fa-arrow-down faa-falling animated"></i></span>
-`,
-    changeDetection: ChangeDetectionStrategy.Eager
-})
-export class ScrollDownComponent {}

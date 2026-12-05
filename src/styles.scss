@@ -18,3 +18,66 @@
 .app-fade-out {
   animation: app-fade-out .3s;
 }
+
+/* Room for the navigation rail (header.component.ts) on pages that show it. */
+body:has(.nav-rail) {
+  padding-left: 80px;
+}
+
+/* Animated on rail expand/collapse only, not when a page opens */
+body:has(.nav-rail.animated) {
+  transition: padding-left 200ms;
+}
+
+body:has(.nav-rail.expanded) {
+  padding-left: 220px;
+}
+
+@media (max-width: 599px) {
+  body:has(.nav-rail),
+  body:has(.nav-rail.expanded) {
+    padding-left: 0;
+    padding-bottom: 80px;
+  }
+}
+
+/* Live pages fit the viewport, so hide the always-on scrollbar set on <body> in index.html. */
+body:has(live-cam-list, live-multiple) {
+  overflow-y: hidden !important;
+}
+
+/* Round button in the top right corner of a video view (full screen, single camera layout).
+   Shown while the view is hovered, see .view-corner-host. */
+.view-corner-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms, background-color 150ms;
+}
+.view-corner-host:hover .view-corner-button,
+.view-corner-host.controls-visible .view-corner-button,
+.view-corner-button:focus-visible {
+  opacity: 1;
+}
+.view-corner-button:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+/* Touch screens have no hover */
+@media (hover: none) {
+  .view-corner-button {
+    opacity: 1;
+  }
+}

@@ -26,6 +26,8 @@ export interface LiveMuxListener {
     // 404 - camera not found, 415 - video codec is not H.264/H.265, 503 - no video from camera,
     // other - whole multiplexed stream failed (e.g. 400 from old server not supporting it).
     onError(status: number, message: string): void;
+    // Multiplexed stream connection failed or stalled. Reconnecting.
+    onDisconnected?(): void;
 }
 
 export class LiveMux {
@@ -102,6 +104,7 @@ export class LiveMux {
             if (session !== this.session)
                 return;
             console.warn('Live view MP4 mux error', e);
+            this.listeners.forEach(l => l.onDisconnected?.());
         }
         if (session !== this.session)
             return;

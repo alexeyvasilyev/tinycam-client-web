@@ -112,18 +112,55 @@ export default class StorageUtils {
         return page;
     }
 
-    // Multiple cameras layout id (see live-layouts.ts)
-    static getLiveLayout(): string | null {
+    // Tag selected in navigation rail. Live views show cameras of the tag. null - all cameras.
+    static getLiveTag(): string | null {
         try {
-            return localStorage.getItem('liveLayout');
+            return localStorage.getItem('liveTag');
         } catch {
             return null;
         }
     }
 
-    static setLiveLayout(layoutId: string) {
+    static setLiveTag(tag: string | null) {
         try {
-            localStorage.setItem('liveLayout', layoutId);
+            if (tag == null) localStorage.removeItem('liveTag');
+            else localStorage.setItem('liveTag', tag);
+        } catch {
+            // Tag still works for the current page when storage is unavailable.
+        }
+    }
+
+    // Navigation rail is expanded (labels next to icons)
+    static getRailExpanded(): boolean {
+        try {
+            return localStorage.getItem('railExpanded') === 'true';
+        } catch {
+            return false;
+        }
+    }
+
+    static setRailExpanded(expanded: boolean) {
+        try {
+            localStorage.setItem('railExpanded', expanded ? 'true' : 'false');
+        } catch {
+            // Rail state still works for the current page when storage is unavailable.
+        }
+    }
+
+    // Multiple cameras layout id (see live-layouts.ts), saved for each tag.
+    // Tag without its own layout uses the all cameras layout.
+    static getLiveLayout(tag: string | null = null): string | null {
+        try {
+            return (tag != null ? localStorage.getItem('liveLayout:' + tag) : null) ??
+                localStorage.getItem('liveLayout');
+        } catch {
+            return null;
+        }
+    }
+
+    static setLiveLayout(layoutId: string, tag: string | null = null) {
+        try {
+            localStorage.setItem(tag != null ? 'liveLayout:' + tag : 'liveLayout', layoutId);
         } catch {
             // Layout still works for the current page when storage is unavailable.
         }

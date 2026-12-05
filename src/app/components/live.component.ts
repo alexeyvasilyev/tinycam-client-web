@@ -22,9 +22,58 @@ const NO_VIDEO_TIMEOUT_MSEC = 15000;
 // Connection is reconnected if no data received during (e.g. phone Wi-Fi reconnected,
 // TCP connection is not closed and read() would wait for TCP timeout ~1 min)
 const STALL_TIMEOUT_MSEC = 10000;
+// Status dot is green if the last frame was received not earlier than
+const FRAME_RECENT_MSEC = 3000;
 
 @Component({
     selector: 'live',
+    styles: [`
+      .no-connection {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        font: var(--mat-sys-title-medium);
+        pointer-events: none;
+      }
+      /* Camera name with live status dot (multiple cameras layout) */
+      .camera-status {
+        position: absolute;
+        left: 8px;
+        bottom: 8px;
+        max-width: calc(100% - 16px);
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        background: rgba(0, 0, 0, 0.5);
+        color: #fff;
+        font: var(--mat-sys-label-medium);
+        pointer-events: none;
+      }
+      .camera-status-dot {
+        flex: none;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #f44336;
+      }
+      .camera-status-dot.recent {
+        background: #4caf50;
+      }
+      .camera-status-name {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+    `],
     template: `
       <!-- Classes live-view-loading and live-view are not loaded in Angular 12.0.0. Bug? -->
       <div animate.enter="app-fade-in" style="position: relative; cursor: pointer; background-repeat: no-repeat; background-position: center; background-size: contain; background-image: url('assets/img/loading.png');">
@@ -48,6 +97,16 @@ const STALL_TIMEOUT_MSEC = 10000;
         <div #cell style="background-repeat: no-repeat; background-position: center; background-size: contain;"
           [style.display]="imageMode() ? 'block' : 'none'"
           [style.height.px]="viewHeightPx()"></div>
+        <!-- Shown over the last frame while video cannot be loaded -->
+        @if (noConnection() || noVideo()) {
+          <div class="no-connection" [style.height.px]="viewHeightPx()">No connection</div>
+        }
+        @if (showStatus()) {
+          <div class="camera-status">
+            <span class="camera-status-dot" [class.recent]="frameRecent()"></span>
+            <span class="camera-status-name">{{ cameraName() }}</span>
+          </div>
+        }
       </div>
     `,
     changeDetection: ChangeDetectionStrategy.Eager
@@ -63,6 +122,8 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
     readonly mux = input<LiveMux | null>(null);
     // Play camera audio (single camera layout)
     readonly audio = input(false);
+    // Show camera name and status dot: green if a frame was received during FRAME_RECENT_MSEC
+    readonly showStatus = input(false);
     readonly wavEl = viewChild<ElementRef<HTMLAudioElement>>('wav');
     readonly cellEl = viewChild<ElementRef>('cell');
     readonly video0El = viewChild<ElementRef<HTMLVideoElement>>('video0');
@@ -75,6 +136,12 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
     readonly visibleVideo = signal(-1);
     // No MP4 video received during NO_VIDEO_TIMEOUT_MSEC
     readonly noVideo = signal(false);
+    // Last attempt to load video failed (connection error, HTTP error, stalled stream)
+    readonly noConnection = signal(false);
+    // Frame received during FRAME_RECENT_MSEC (status dot)
+    readonly frameRecent = signal(false);
+    private lastFrameMs = 0;
+    private frameRecentTimer: any = null;
 
     private viewInitialized = false;
     // Incremented on each (re)start. Stale async callbacks check it and exit.
@@ -100,6 +167,8 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
 
     ngAfterViewInit() {
         this.viewInitialized = true;
+        if (this.showStatus())
+            this.frameRecentTimer = setInterval(() => this.frameRecent.set(Date.now() - this.lastFrameMs < FRAME_RECENT_MSEC), 500);
         this.start();
     }
 
@@ -120,6 +189,8 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
 
     ngOnDestroy() {
+        if (this.frameRecentTimer != null)
+            clearInterval(this.frameRecentTimer);
         this.stop();
     }
 
@@ -154,8 +225,13 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
         }
         this.stopMp4(keepFrame);
         // Reconnection keeps watchdog running, otherwise it would be reset on each attempt
-        if (!keepFrame)
+        if (!keepFrame) {
             this.stopNoVideoWatchdog();
+            this.noConnection.set(false);
+            // Camera changed: status dot must not show frames of the previous camera
+            this.lastFrameMs = 0;
+            this.frameRecent.set(false);
+        }
         if (this.unsubscribeMux != null) {
             this.unsubscribeMux();
             this.unsubscribeMux = null;
@@ -223,6 +299,7 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
             if (session !== this.session)
                 return;
             console.warn(`${this.getLogPrefix()}: MP4 live view error`, e);
+            this.noConnection.set(true);
         }
         this.scheduleReconnect(session);
     }
@@ -360,6 +437,10 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
                 } else {
                     this.startMuxFallback(status === 415 ? 'camera video codec is not H.264/H.265' : `${status} ${message}`);
                 }
+            },
+            onDisconnected: () => {
+                if (session === this.session)
+                    this.noConnection.set(true);
             }
         });
     }
@@ -403,6 +484,9 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
     // Called on each received chunk. Timer is not recreated, only the time is updated.
     private onVideoReceived() {
         this.lastVideoMs = Date.now();
+        this.onFrame();
+        if (this.noConnection())
+            this.noConnection.set(false);
         if (this.noVideo()) {
             this.noVideo.set(false);
             this.startNoVideoWatchdog();
@@ -504,10 +588,12 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
                         return;
                     }
                     this.showSnapshot(url);
+                    this.noConnection.set(false);
                 } catch (e) {
                     if (session !== this.session)
                         return;
                     console.warn(`${this.getLogPrefix()}: JPEG snapshot error`, e);
+                    this.noConnection.set(true);
                     await LiveComponent.delay(RECONNECT_DELAY_MSEC);
                     continue;
                 }
@@ -516,7 +602,14 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
         }
     }
 
+    private onFrame() {
+        this.lastFrameMs = Date.now();
+        if (this.showStatus() && !this.frameRecent())
+            this.frameRecent.set(true);
+    }
+
     private showSnapshot(url: string) {
+        this.onFrame();
         this.cellEl().nativeElement.style.backgroundImage = `url('${url}')`;
         if (this.snapshotUrl != null)
             URL.revokeObjectURL(this.snapshotUrl);

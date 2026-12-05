@@ -4,8 +4,11 @@ import { HeaderComponent } from './header.component';
 import { EventCamListComponent } from './event-cam-list.component';
 
 @Component({
-    styles: [``
-    ],
+    styles: [`
+    .app-container {
+      margin-top: 10px;
+    }
+  `],
     template: `
     <header [selected]="1" [isAdmin]="this.loginService.login.isAdmin()"></header>
     <div class="app-container">

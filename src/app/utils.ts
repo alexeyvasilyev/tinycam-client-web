@@ -2,6 +2,17 @@ import { EventRecord } from './models'
 
 export default class Utils {
 
+    /**
+     * Height available from the top of the element to the bottom of the viewport,
+     * minus the body bottom padding (bottom navigation bar on compact screens).
+     * Lets live views fill the screen without making the page scroll.
+     */
+    static getHeightToViewportBottom(element: HTMLElement, minHeight = 150): number {
+        const top = element.getBoundingClientRect().top + window.scrollY;
+        const bottomInset = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+        return Math.max(minHeight, Math.floor(window.innerHeight - top - bottomInset));
+    }
+
     static hasCapability(capability: number, capabilitiesMask: number): boolean  {
         return (capabilitiesMask & capability) != 0;
     }
@@ -111,9 +122,21 @@ export default class Utils {
     }
 
     static cancelFullScreen() {
-      if (document.exitFullscreen) {
-        document.exitFullscreen();
+      const doc = document as any;
+      if (doc.exitFullscreen) {
+        doc.exitFullscreen();
+      } else if (doc.webkitExitFullscreen) {
+        doc.webkitExitFullscreen();
       }
+    }
+
+    static isFullScreenSupported(element): boolean {
+      return !!(element.requestFullscreen || element.webkitRequestFullscreen);
+    }
+
+    static getFullScreenElement(): Element | null {
+      const doc = document as any;
+      return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
     }
 
     static toggleFullScreen(element) {
