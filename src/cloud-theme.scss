@@ -1,41 +1,59 @@
 @use '@angular/material' as mat;
-@use 'sass:map';
 
-@include mat.elevation-classes();
-@include mat.app-background();
+// Material Design 3 theme. One set of system tokens serves both schemes:
+// every color is a light-dark(light, dark) pair resolved by `color-scheme`,
+// which ThemeService switches via the `light-theme` class on <html>.
 
-@function site-palette($color, $on-color) {
-  @return mat.m2-define-palette((
-    500: $color,
-    100: $color,
-    700: $color,
-    50: $color,
-    300: $color,
-    600: $color,
-    900: $color,
-    contrast: (500: $on-color, 100: $on-color, 700: $on-color),
-  ));
-}
+// Brand colors: light / dark.
+$primary: light-dark(#4e58b2, #ab9de0);
+$on-primary: light-dark(#ffffff, #2e126d);
+$secondary: light-dark(#5d5d74, #a1a1ba);
+$on-secondary: light-dark(#ffffff, #151629);
+$error: light-dark(#ff6240, #ff6e4e);
+$on-error: #490909;
+$background: light-dark(#fefbff, #141314);
+$surface: light-dark(#f8f1f6, #1c1b1d);
+$raised: light-dark(#ece7e9, #2b292b);
+$text: light-dark(#1c1b1d, #e6e1e3);
+$hint: light-dark(#4d4256, #cbc4cc);
+$outline: light-dark(#787579, #928f94);
+$outline-faint: light-dark(rgba(#787579, 0.3), rgba(#928f94, 0.3));
 
-@function site-theme($dark, $primary, $on-primary, $secondary, $on-secondary,
-    $error, $background, $surface, $raised, $text, $hint, $outline) {
-  $config: (
+html {
+  color-scheme: dark;
+
+  @include mat.theme((
     color: (
-      primary: site-palette($primary, $on-primary),
-      accent: site-palette($secondary, $on-secondary),
-      warn: site-palette($error, #490909),
+      primary: mat.$violet-palette,
+      theme-type: color-scheme,
     ),
-    typography: mat.m2-define-typography-config(),
-  );
-  $theme: null;
-  @if $dark {
-    $theme: mat.m2-define-dark-theme($config);
-  } @else {
-    $theme: mat.m2-define-light-theme($config);
-  }
-  // Angular Material 22's M2 components read precomputed system roles.
-  // Override these together so cards, menus, dialogs and form controls agree.
-  @return map.set($theme, _mat-system, map.merge(map.get($theme, _mat-system), (
+    typography: Roboto,
+    density: 0,
+  ));
+
+  // Replace the generated palette roles with the app's own colors.
+  @include mat.theme-overrides((
+    primary: $primary,
+    on-primary: $on-primary,
+    primary-container: $primary,
+    on-primary-container: $on-primary,
+    inverse-primary: $primary,
+    surface-tint: $primary,
+
+    secondary: $secondary,
+    on-secondary: $on-secondary,
+    secondary-container: $raised,
+    on-secondary-container: $text,
+
+    // `color="accent"` maps to tertiary in M3, so tertiary carries the old accent color.
+    tertiary: $secondary,
+    on-tertiary: $on-secondary,
+    tertiary-container: $secondary,
+    on-tertiary-container: $on-secondary,
+
+    error: $error,
+    on-error: $on-error,
+
     background: $background,
     on-background: $text,
     surface: $surface,
@@ -49,22 +67,10 @@
     surface-container-highest: $raised,
     surface-bright: $raised,
     surface-dim: $background,
-    surface-tint: $primary,
-    outline: rgba($outline, 0.3),
+    outline: $outline-faint,
     outline-variant: $outline,
-  )));
-}
+  ));
 
-$cloud-app-dark-theme: site-theme(true, #ab9de0, #2e126d, #a1a1ba, #151629,
-  #ff6e4e, #141314, #1c1b1d, #2b292b, #e6e1e3, #cbc4cc, #928f94);
-$cloud-app-theme: site-theme(false, #4e58b2, #ffffff, #5d5d74, #ffffff,
-  #ff6240, #fefbff, #f8f1f6, #ece7e9, #1c1b1d, #4d4256, #787579);
-
-@include mat.all-component-themes($cloud-app-dark-theme);
-@include mat.typography-hierarchy($cloud-app-dark-theme);
-
-html {
-  color-scheme: dark;
   --app-background: #141314;
   --app-text: #e6e1e3;
   --app-hint: #cbc4cc;
@@ -80,7 +86,6 @@ html {
 }
 
 html.light-theme {
-  @include mat.all-component-colors($cloud-app-theme);
   color-scheme: light;
   --app-background: #fefbff;
   --app-text: #1c1b1d;
@@ -96,9 +101,132 @@ html.light-theme {
   --app-on-primary: #ffffff;
 }
 
+// Keep `color="primary" | "accent" | "warn"` working on components.
+$compat-theme: mat.define-theme((
+  color: (
+    theme-type: dark,
+    primary: mat.$violet-palette,
+    use-system-variables: true,
+  ),
+  typography: (
+    use-system-variables: true,
+  ),
+));
+@include mat.color-variants-backwards-compatibility($compat-theme);
+@include mat.typography-hierarchy($compat-theme);
+
+// M3 defaults colour buttons, checkboxes etc. differently than the M2 look the
+// app was designed with. These overrides restore the original color roles while
+// keeping M3 shapes, typography and elevation.
+@function _state($color, $opacity: 12%) {
+  @return color-mix(in srgb, #{$color} #{$opacity}, transparent);
+}
+
+@mixin _button-colors($container, $label) {
+  @include mat.button-overrides((
+    filled-container-color: $container,
+    filled-label-text-color: $label,
+    filled-state-layer-color: $label,
+    filled-ripple-color: _state($label),
+    protected-container-color: $container,
+    protected-label-text-color: $label,
+    protected-state-layer-color: $label,
+    protected-ripple-color: _state($label),
+  ));
+}
+
+@mixin _text-button-colors($label) {
+  @include mat.button-overrides((
+    text-label-text-color: $label,
+    text-state-layer-color: $label,
+    text-ripple-color: _state($label),
+    outlined-label-text-color: $label,
+    outlined-state-layer-color: $label,
+    outlined-ripple-color: _state($label),
+  ));
+}
+
+$_sys-primary: var(--mat-sys-primary);
+$_sys-on-primary: var(--mat-sys-on-primary);
+$_sys-secondary: var(--mat-sys-secondary);
+$_sys-on-secondary: var(--mat-sys-on-secondary);
+$_sys-error: var(--mat-sys-error);
+$_sys-on-error: var(--mat-sys-on-error);
+$_sys-surface: var(--mat-sys-surface);
+$_sys-on-surface: var(--mat-sys-on-surface);
+$_sys-hint: var(--mat-sys-on-surface-variant);
+
+html {
+  @include _button-colors($_sys-surface, $_sys-on-surface);
+  @include _text-button-colors($_sys-on-surface);
+  @include mat.button-overrides((
+    outlined-outline-color: var(--mat-sys-outline),
+    outlined-disabled-outline-color: var(--mat-sys-outline),
+  ));
+  @include mat.icon-button-overrides((
+    icon-color: inherit,
+    state-layer-color: $_sys-on-surface,
+    ripple-color: _state($_sys-on-surface),
+  ));
+  @include mat.checkbox-overrides((
+    selected-icon-color: $_sys-secondary,
+    selected-hover-icon-color: $_sys-secondary,
+    selected-focus-icon-color: $_sys-secondary,
+    selected-checkmark-color: $_sys-on-secondary,
+    selected-hover-state-layer-color: $_sys-secondary,
+    selected-focus-state-layer-color: $_sys-secondary,
+    selected-pressed-state-layer-color: $_sys-secondary,
+    unselected-pressed-state-layer-color: $_sys-on-surface,
+  ));
+  @include mat.pseudo-checkbox-overrides((
+    full-selected-icon-color: $_sys-secondary,
+    full-selected-checkmark-color: var(--mat-sys-background),
+    minimal-selected-checkmark-color: $_sys-secondary,
+  ));
+  @include mat.button-toggle-overrides((
+    background-color: $_sys-surface,
+    disabled-state-background-color: $_sys-surface,
+    selected-state-background-color: _state($_sys-on-surface),
+    divider-color: var(--mat-sys-outline),
+  ));
+  @include mat.form-field-overrides((
+    outlined-outline-color: var(--mat-sys-outline-variant),
+    filled-error-hover-active-indicator-color: $_sys-error,
+    filled-error-hover-label-text-color: $_sys-error,
+    outlined-error-hover-label-text-color: $_sys-error,
+    outlined-error-hover-outline-color: $_sys-error,
+    error-hover-trailing-icon-color: $_sys-error,
+  ));
+  @include mat.option-overrides((
+    selected-state-label-text-color: $_sys-primary,
+  ));
+  @include mat.card-overrides((
+    subtitle-text-color: $_sys-hint,
+  ));
+  @include mat.datepicker-overrides((
+    calendar-container-background-color: $_sys-surface,
+    calendar-body-label-text-color: $_sys-hint,
+  ));
+}
+
+.mat-mdc-button-base {
+  &.mat-primary {
+    @include _button-colors($_sys-primary, $_sys-on-primary);
+    @include _text-button-colors($_sys-primary);
+  }
+  &.mat-accent {
+    @include _button-colors($_sys-secondary, $_sys-on-secondary);
+    @include _text-button-colors($_sys-secondary);
+  }
+  &.mat-warn {
+    @include _button-colors($_sys-error, $_sys-on-error);
+    @include _text-button-colors($_sys-error);
+  }
+}
+
 body.mat-app-background {
-  background-color: var(--app-background);
-  color: var(--app-text);
+  background-color: var(--mat-sys-background);
+  color: var(--mat-sys-on-background);
 }
 
 a:not([mat-raised-button]):not([mat-button]) {
