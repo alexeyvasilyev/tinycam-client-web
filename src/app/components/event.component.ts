@@ -1,6 +1,6 @@
 import { Component, OnInit, ChangeDetectionStrategy, input, ChangeDetectorRef, inject } from '@angular/core';
 import { LoginService, GenericService } from '../services';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { VideoDialogComponent, VideoDialogData } from './video-dialog.component';
 import { EventRecord } from '../models';
@@ -11,6 +11,22 @@ import { NgStyle } from '@angular/common';
 import { MatButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
+
+@Component({
+    template: `
+    <h2 mat-dialog-title>Delete event</h2>
+    <mat-dialog-content class="mat-typography">
+      Are you sure you want to delete this event?
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button [mat-dialog-close]="false">Cancel</button>
+      <button mat-raised-button color="warn" [mat-dialog-close]="true">Delete</button>
+    </mat-dialog-actions>
+    `,
+    changeDetection: ChangeDetectionStrategy.Eager,
+    imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, MatButton]
+})
+class DeleteEventDialogComponent {}
 
 // <video> tag is shown only for Chrome/Firefox/Safari browsers. Not shown for IE.
 // For Chrome browser only first 5 events are shown as <video>,
@@ -89,20 +105,29 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
     .img:hover {
       cursor: pointer;
     }
-    /* Preview, event info and actions (vertically centered at the right) */
+    /* Preview, event info and actions (vertically centered at the right, below text on narrow screens) */
     .container {
       display: flex;
       flex-wrap: wrap;
-      align-items: flex-start;
-      gap: 0 20px;
+      align-items: stretch;
+      gap: 12px 20px;
       padding: 4px 4px;
     }
+    .details {
+      flex: 1 1 200px;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 12px 20px;
+    }
     .right {
-      flex: 1;
+      flex: 1 1 200px;
       min-width: 0;
     }
     .actions {
       display: flex;
+      flex: none;
       gap: 15px;
       align-self: center;
       padding-right: 16px;
@@ -163,42 +188,44 @@ import { TimeAgoPipe, CalendarTimePipe } from '../pipes/time.pipes';
                 </div>
               }
             </div>
-            <div class="right">
-              <div>
-                <span style="color:var(--app-text);font-weight:bold;">{{number() + 1}}. @if (cameraName()) {{{cameraName()}} · }{{getEventTitle()}}</span>
-                @if (eventPinned) {
-                  <span class="app-chip" style="margin-left:10px; background-color:#0D47A1">Pinned</span>
-                }
-                @if (getEventTitleHint() != null) {
-                  <span class="app-chip" style="margin-left:10px; background-color:{{getEventTitleHintColor()}}">{{getEventTitleHint()}}</span>
-                }
-                <div class="app-text-dark-secondary">
-                  @if (isThisHour()) {
-                    <div >
-                      {{getLocalDateTime() | timeAgo}}
-                    </div>
-                  } @else {
-                    @if (isLessThenTwoDays()) {
+            <div class="details">
+              <div class="right">
+                <div>
+                  <span style="color:var(--app-text);font-weight:bold;">{{number() + 1}}. @if (cameraName()) {{{cameraName()}} · }{{getEventTitle()}}</span>
+                  @if (eventPinned) {
+                    <span class="app-chip" style="margin-left:10px; background-color:#0D47A1">Pinned</span>
+                  }
+                  @if (getEventTitleHint() != null) {
+                    <span class="app-chip" style="margin-left:10px; background-color:{{getEventTitleHintColor()}}">{{getEventTitleHint()}}</span>
+                  }
+                  <div class="app-text-dark-secondary">
+                    @if (isThisHour()) {
                       <div >
-                        {{getLocalDateTime() | calendarTime}}
+                        {{getLocalDateTime() | timeAgo}}
                       </div>
                     } @else {
-                      {{getLocalDateTimeFormatted()}}
+                      @if (isLessThenTwoDays()) {
+                        <div >
+                          {{getLocalDateTime() | calendarTime}}
+                        </div>
+                      } @else {
+                        {{getLocalDateTimeFormatted()}}
+                      }
                     }
-                  }
+                  </div>
                 </div>
               </div>
+              @if (actionCommands()) {
+                <div class="actions">
+                  @if (eventPinned) {
+                    <button mat-flat-button (click)="pinUnpinEvent(false)" matTooltip="Unpin event"><i class="fas fa-thumbtack fa-lg"></i></button>
+                  } @else {
+                    <button mat-raised-button (click)="pinUnpinEvent(true)" matTooltip="Pin event"><i class="fas fa-thumbtack fa-lg"></i></button>
+                  }
+                  <button mat-raised-button (click)="deleteEvent()" matTooltip="Delete event"><i class="fas fa-trash fa-lg"></i></button>
+                </div>
+              }
             </div>
-            @if (actionCommands()) {
-              <div class="actions">
-                @if (eventPinned) {
-                  <button mat-flat-button (click)="pinUnpinEvent(false)" matTooltip="Unpin event"><i class="fas fa-thumbtack fa-lg"></i></button>
-                } @else {
-                  <button mat-raised-button (click)="pinUnpinEvent(true)" matTooltip="Pin event"><i class="fas fa-thumbtack fa-lg"></i></button>
-                }
-                <button mat-raised-button (click)="deleteEvent()" matTooltip="Delete event"><i class="fas fa-trash fa-lg"></i></button>
-              </div>
-            }
           </div>
         </mat-card-content>
       </mat-card>
@@ -426,18 +453,20 @@ export class EventComponent implements OnInit {
     }
 
     deleteEvent() {
-        // console.log("deleteEvent()");
-        const url = `/param.cgi?action=delete&root.Filename=${this.getPlainFilename(this.event().video)}`;
-        this.sendHttpGetRequest(url)
-            .subscribe({
-                next: () => {
-                    this.eventDeleted = true;
-                    this.changeDetectorRef.markForCheck();
-                    this.snackBar.open('Event deleted', null, {
-                        duration: 4000
-                    })
-                }
-            });
+        this.dialog.open(DeleteEventDialogComponent).afterClosed().subscribe((confirmed: boolean) => {
+            if (!confirmed) return;
+            const url = `/param.cgi?action=delete&root.Filename=${this.getPlainFilename(this.event().video)}`;
+            this.sendHttpGetRequest(url)
+                .subscribe({
+                    next: () => {
+                        this.eventDeleted = true;
+                        this.changeDetectorRef.markForCheck();
+                        this.snackBar.open('Event deleted', null, {
+                            duration: 4000
+                        });
+                    }
+                });
+        });
     }
 
     pinUnpinEvent(pin: boolean) {

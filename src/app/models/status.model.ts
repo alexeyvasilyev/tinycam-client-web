@@ -49,5 +49,7 @@ export class Status {
     motion: boolean;
     recordingWeb?: boolean; // started via /api/v1/start_recording, not set by old servers
     recording?: boolean;    // any recording at the moment (app, web, on motion)
+    battery_level?: number;    // 0-100, battery powered cameras only
+    battery_charging?: boolean;
 
 }

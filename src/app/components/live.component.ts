@@ -28,6 +28,23 @@ const FRAME_RECENT_MSEC = 3000;
 @Component({
     selector: 'live',
     styles: [`
+      .live-wrapper {
+        position: relative;
+        isolation: isolate;
+        cursor: pointer;
+      }
+      .live-loading {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: contain;
+        pointer-events: none;
+      }
+      :host-context(html.light-theme) .live-loading {
+        opacity: 0.5;
+      }
       .no-connection {
         position: absolute;
         top: 0;
@@ -68,6 +85,10 @@ const FRAME_RECENT_MSEC = 3000;
       .camera-status-dot.recent {
         background: #4caf50;
       }
+      .camera-status-battery {
+        flex: none;
+        white-space: nowrap;
+      }
       .camera-status-name {
         overflow: hidden;
         white-space: nowrap;
@@ -76,7 +97,8 @@ const FRAME_RECENT_MSEC = 3000;
     `],
     template: `
       <!-- Classes live-view-loading and live-view are not loaded in Angular 12.0.0. Bug? -->
-      <div animate.enter="app-fade-in" style="position: relative; cursor: pointer; background-repeat: no-repeat; background-position: center; background-size: contain; background-image: url('assets/img/loading.png');">
+      <div class="live-wrapper" animate.enter="app-fade-in">
+        <div class="live-loading" style="background-image: url('assets/img/loading.png');"></div>
         <!-- Two video elements: new player starts in hidden one while the other shows the last frame -->
         <video #video0 muted autoplay playsinline disablepictureinpicture
           style="display: block; width: 100%; object-fit: contain; background: transparent;"
@@ -104,6 +126,9 @@ const FRAME_RECENT_MSEC = 3000;
         @if (showStatus()) {
           <div class="camera-status">
             <span class="camera-status-dot" [class.recent]="frameRecent()"></span>
+            @if (getBatteryText(); as batteryText) {
+              <span class="camera-status-battery">{{ batteryText }}</span>
+            }
             <span class="camera-status-name">{{ cameraName() }}</span>
           </div>
         }
@@ -124,6 +149,9 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
     readonly audio = input(false);
     // Show camera name and status dot: green if a frame was received during FRAME_RECENT_MSEC
     readonly showStatus = input(false);
+    // Camera battery level (0-100) and charging state for battery-powered cameras
+    readonly batteryLevel = input<number>(undefined);
+    readonly batteryCharging = input(false);
     readonly wavEl = viewChild<ElementRef<HTMLAudioElement>>('wav');
     readonly cellEl = viewChild<ElementRef>('cell');
     readonly video0El = viewChild<ElementRef<HTMLVideoElement>>('video0');
@@ -163,6 +191,15 @@ export class LiveComponent implements AfterViewInit, OnChanges, OnDestroy {
     constructor(
         public loginService: LoginService,
         private windowRef: WindowRefService) {
+    }
+
+    getBatteryText(): string | null {
+        const level = this.batteryLevel();
+        if (level == null || level < 0)
+            return null;
+        // Same icons as tinyCam Monitor app: U+26A1 charging, U+1FAAB low battery (<=20%), U+1F50B battery
+        const icon = this.batteryCharging() ? '\u26A1' : (level <= 20 ? '\uD83E\uDEAB' : '\uD83D\uDD0B');
+        return `${icon}${level}%`;
     }
 
     ngAfterViewInit() {

@@ -65,11 +65,11 @@ import { MsePlayer } from '../mse-player';
         gap: 2px;
         padding: 2px;
         box-sizing: border-box;
-        background-color: #424242;
+        background-color: var(--app-outline);
     }
     .cell {
         position: relative;
-        background-color: #212121;
+        background-color: var(--app-video-background);
         /* Cell size must not depend on loaded video intrinsic size */
         min-width: 0;
         overflow: hidden;
@@ -224,11 +224,12 @@ export class LiveMultipleComponent implements OnInit, OnDestroy {
             if (bottom) {
                 this.scrollBottom();
             }
-            // '/livem?tag=<name>' from navigation rail. Empty - all cameras.
+            // '/livem?tag=<name>' from navigation rail. Empty or absent - all cameras.
             const tag = params['tag'];
-            if (tag !== undefined) {
-                StorageUtils.setLiveTag(tag === '' ? null : tag);
-                this.layout = getLiveLayout(StorageUtils.getLiveLayout(StorageUtils.getLiveTag()));
+            const nextTag = tag ? tag : null;
+            if (nextTag !== StorageUtils.getLiveTag() || tag !== undefined) {
+                StorageUtils.setLiveTag(nextTag);
+                this.layout = getLiveLayout(StorageUtils.getLiveLayout(nextTag));
                 if (this.allCameras != null) {
                     this.applyTag();
                     if (this.showSingleCamera())

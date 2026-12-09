@@ -18,15 +18,22 @@ export class CameraSettings {
     cloudAccess: boolean;
     tags?: string[]; // camera tags, not sent by old servers
 
-    // Tags of enabled cameras in order of appearance with number of cameras (as in app drawer)
-    static getTags(cameras: CameraSettings[]): { name: string, count: number }[] {
+    // Tag colors of app drawer (UIUtils.getTagColor), index 0 is all cameras
+    static readonly TAG_COLORS = ['#5a5255', '#ae5a41', '#74559e', '#1b85b8', '#827717', '#784646', '#10796B', '#9e559d', '#721F9E', '#465c78'];
+
+    // Tags of enabled cameras in order of appearance with number of cameras and color (as in app drawer)
+    static getTags(cameras: CameraSettings[]): { name: string, count: number, color: string }[] {
         const tags = new Map<string, number>();
         for (const camera of cameras ?? []) {
             if (!camera.enabled) continue;
             for (const tag of camera.tags ?? [])
                 tags.set(tag, (tags.get(tag) ?? 0) + 1);
         }
-        return Array.from(tags, ([name, count]) => ({ name, count }));
+        return Array.from(tags, ([name, count], i) => ({
+            name,
+            count,
+            color: CameraSettings.TAG_COLORS[Math.min(i + 1, CameraSettings.TAG_COLORS.length - 1)]
+        }));
     }
 
     // Cameras of the tag. All cameras if tag is null or there are no cameras with the tag.

@@ -25,6 +25,30 @@ import { MatButton } from '@angular/material/button';
         padding: 20px 40px;
         margin-top: 20px;
       }
+      @media (max-width: 599px) {
+        mat-card {
+          padding: 16px;
+        }
+      }
+      .admin-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px 24px;
+        width: 100%;
+      }
+      .admin-left {
+        flex: 3 1 220px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .admin-right {
+        flex: 2 1 220px;
+        max-width: 100%;
+        min-width: 0;
+      }
+      .full-width {
+        width: 100%;
+      }
       .warning {
         color: var(--app-warning);
       }
@@ -44,11 +68,11 @@ import { MatButton } from '@angular/material/button';
         <h2 style="font: var(--mat-sys-title-large); padding-top:20px">Admin information</h2>
       
         <mat-card>
-          <mat-card-content style="display:table; width:100%;">
-            <div style="float:left;width:55%;overflow-wrap:anywhere;">
+          <mat-card-content class="admin-row">
+            <div class="admin-left">
               <div class="mat-h3">Admin: <b>{{this.loginService.login.username}}</b></div>
             </div>
-            <div style="float:right;width:40%">
+            <div class="admin-right">
               <mat-form-field color="accent" style="padding-top:10px;" class="full-width" subscriptSizing="dynamic">
                 <mat-label>Theme</mat-label>
                 <mat-select [value]="themeService.theme" (selectionChange)="setTheme($event.value)">
@@ -62,8 +86,8 @@ import { MatButton } from '@angular/material/button';
         </mat-card>
       
         <mat-card>
-          <mat-card-content style="display:table; width:100%;">
-            <div style="float:left;width:55%;">
+          <mat-card-content class="admin-row">
+            <div class="admin-left">
               <div class="mat-h3">Background mode: <b>{{status.backgroundMode === undefined ? '-' : (status.backgroundMode ? 'Started' : 'Stopped')}}</b></div>
               <button mat-raised-button color="primary" class="my-button" (click)="setBackgroundMode(true)" [disabled]="status.backgroundMode === undefined || status.backgroundMode">Start</button>
               <button mat-raised-button color="primary" class="my-button" (click)="setBackgroundMode(false)" [disabled]="status.backgroundMode === undefined || !status.backgroundMode">Stop</button>
@@ -72,7 +96,7 @@ import { MatButton } from '@angular/material/button';
                 <div>Motion: <span class="app-text-warning"><b>{{status.motionCameras}}</b></span></div>
               </div>
             </div>
-            <div style="float:right;width:40%">
+            <div class="admin-right">
               <div>
                 <mat-form-field color="accent" style="padding-top:10px;" class="full-width">
                   <mat-label>Stream profile</mat-label>

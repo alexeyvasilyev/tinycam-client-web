@@ -46,6 +46,12 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
       text-decoration: none;
       margin: 2px 2px;
       font-size: 18px;
+      vertical-align: middle;
+    }
+    .button-play {
+      min-width: 84px;
+      height: 48px;
+      font-size: 24px;
     }
     .button:hover {
       background-color: #424242;
@@ -75,6 +81,28 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
     }
     .app-video-container {
       position: relative;
+    }
+    .timeline-legend {
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 24px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+    }
+    .timeline-legend-item {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .timeline-legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
     }
   `],
     host: {
@@ -140,7 +168,23 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
     </div>
   
     <div style="padding: 20px; text-align: center;">
-      <button mat-raised-button class="button" (click)="handlePlayPauseClicked();">
+      <button mat-raised-button class="button" (click)="timeline.decreaseInterval();">
+        <span>
+          <i class="fas fa-plus"></i>
+        </span>
+      </button>
+      <button mat-raised-button class="button" (click)="timeline.increaseInterval();">
+        <span>
+          <i class="fas fa-minus"></i>
+        </span>
+      </button>
+  
+      <button mat-raised-button class="button" (click)="gotoPrevEvent(true);" style="margin-left:30px;">
+        <span>
+          <i class="fas fa-backward"></i>
+        </span>
+      </button>
+      <button mat-raised-button class="button button-play" (click)="handlePlayPauseClicked();">
         @if (!videoPlaying) {
           <span>
             <i class="fas fa-play"></i>
@@ -152,37 +196,20 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
           </span>
         }
       </button>
-  
-      <button mat-raised-button class="button" (click)="gotoPrevEvent(true);" style="margin-left:30px;">
-        <span>
-          <i class="fas fa-backward"></i>
-        </span>
-      </button>
       <button mat-raised-button class="button" (click)="gotoNextEvent(true);">
         <span>
           <i class="fas fa-forward"></i>
         </span>
       </button>
-      <button mat-raised-button class="button" (click)="gotoLastEvent();" style="margin-left:30px;">
+      <button mat-raised-button class="button" (click)="gotoLastEvent();">
         <span>
           <i class="fas fa-fast-forward"></i>
         </span>
       </button>
   
-      <button mat-raised-button class="button" (click)="timeline.increaseInterval();" style="margin-left:30px;">
-        <span>
-          <i class="fas fa-minus"></i>
-        </span>
-      </button>
-      <button mat-raised-button class="button" (click)="timeline.decreaseInterval();">
-        <span>
-          <i class="fas fa-plus"></i>
-        </span>
-      </button>
-  
       <button mat-raised-button class="button" (click)="toggleFullScreen();" style="margin-left:30px;">
         <span>
-          <i class="fas fa-expand-alt"></i>
+          <i class="fas fa-expand"></i>
         </span>
       </button>
   
@@ -224,20 +251,22 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
   </div>
   
   <div style="padding:10px;">
+    @if (moreButtons) {
+      <div class="timeline-legend">
+        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #1de9b6;"></span>motion</span>
+        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #ae5a41;"></span>audio</span>
+        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #74559e;"></span>person</span>
+        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #1b85b8;"></span>vehicle</span>
+        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #827717;"></span>face</span>
+        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #784646;"></span>pet</span>
+      </div>
+    }
     <p>Keys <b>+</b>/<b>-</b> - increase/decrease timeline scale.<br/>
     Keys <b>Left</b>/<b>Right</b>/<b>A</b>/<b>D</b> - previous/next events.<br/>
     @if (multipleTimeline()) {
       <span>Keys <b>W</b>/<b>S</b> - change timelines.<br/></span>
     }
     <b>Space bar</b> - start/stop playback.<br/>
-    <div style="margin-top:20px;">
-      <span style="margin-right:25px;"><span style="background-color: #1de9b6; padding:3px; margin-right:8px;"></span>motion</span>
-      <span style="margin-right:25px;"><span style="background-color: #ae5a41; padding:3px; margin-right:8px;"></span>audio</span>
-      <span style="margin-right:25px;"><span style="background-color: #74559e; padding:3px; margin-right:8px;"></span>person</span>
-      <span style="margin-right:25px;"><span style="background-color: #1b85b8; padding:3px; margin-right:8px;"></span>vehicle</span>
-      <span style="margin-right:25px;"><span style="background-color: #827717; padding:3px; margin-right:8px;"></span>face</span>
-      <span style="margin-right:25px;"><span style="background-color: #784646; padding:3px; margin-right:8px;"></span>pet</span>
-    </div>
   </div>
   `,
     changeDetection: ChangeDetectionStrategy.Eager,

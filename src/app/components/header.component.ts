@@ -368,7 +368,7 @@ const EVENTS_ICON_PATH = 'M4,6H2v14c0,1.1 0.9,2 2,2h14v-2H4V6zM20,2H8c-1.1,0 -2,
           <button type="button" class="item" [class.tag]="!first"
              [class.active]="isTagSelected(item)"
              [attr.aria-current]="isTagSelected(item) ? 'page' : null"
-             [matTooltip]="item.label + ' (' + item.count + ')'" matTooltipPosition="right" [matTooltipDisabled]="expanded()"
+             [matTooltip]="item.label + ' (' + item.count + ')'" matTooltipPosition="right" [matTooltipDisabled]="expanded()" matTooltipTouchGestures="off"
              (click)="selectTag(item)">
             <span class="indicator-wrap">
               <span class="indicator" matRipple [matRippleDisabled]="isTagSelected(item)">

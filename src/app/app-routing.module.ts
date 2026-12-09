@@ -4,7 +4,7 @@ import { LoginComponent, PageAdminComponent, PageEventsComponent, PageLiveCompon
 import { AuthGuard } from './guards';
 
 const routes: Routes = [
-  { path: '',        redirectTo: 'events', pathMatch: 'full' },
+  { path: '',        redirectTo: 'livem', pathMatch: 'full' },
   { path: 'login',   component: LoginComponent },
   { path: 'livem',   component: PageLiveMultipleComponent, canActivate: [AuthGuard] },
   { path: 'live',    component: PageLiveComponent,     canActivate: [AuthGuard] },

@@ -15,10 +15,12 @@ export class EventListService {
     constructor(private http: HttpClient) {
     }
 
-    getEventList(server: Server, login: Login, cameraId: number, endtime: number, limit: number, type: string, filter: string): Observable<EventRecord[]> {
+    getEventList(server: Server, login: Login, cameraId: number, endtime: number, limit: number, type: string, filter: string, tag?: string): Observable<EventRecord[]> {
         // console.log('getEventList(cameraId=' + cameraId + ', eventId=' + eventId + ', endtime=' + endtime + ', limit=' + limit + ')');
 
-        const url = `${server.url}/api/v1/get_cam_event_list?token=${login.token}&cameraId=${cameraId}&endtime=${endtime}&count=${limit}&type=${type}&filter=${filter}`;
+        let url = `${server.url}/api/v1/get_cam_event_list?token=${login.token}&cameraId=${cameraId}&endtime=${endtime}&count=${limit}&type=${type}&filter=${filter}`;
+        if (tag)
+            url += `&tag=${encodeURIComponent(tag)}`;
         return this.http
             .get<ServerResponse>(url)
             .pipe(

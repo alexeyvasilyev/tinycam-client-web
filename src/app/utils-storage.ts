@@ -108,7 +108,7 @@ export default class StorageUtils {
         const page = StorageUtils.getLastPage();
         if (page == null || !REMEMBERED_PAGES.includes(page) ||
             (page === 'admin' && !loginService.login.isAdmin()))
-            return 'events';
+            return 'livem';
         return page;
     }
 
@@ -130,12 +130,12 @@ export default class StorageUtils {
         }
     }
 
-    // Navigation rail is expanded (labels next to icons)
+    // Navigation rail is expanded (labels next to icons), expanded by default
     static getRailExpanded(): boolean {
         try {
-            return localStorage.getItem('railExpanded') === 'true';
+            return localStorage.getItem('railExpanded') !== 'false';
         } catch {
-            return false;
+            return true;
         }
     }
 
@@ -147,12 +147,10 @@ export default class StorageUtils {
         }
     }
 
-    // Multiple cameras layout id (see live-layouts.ts), saved for each tag.
-    // Tag without its own layout uses the all cameras layout.
+    // Multiple cameras layout id (see live-layouts.ts), saved independently for All cameras and each tag.
     static getLiveLayout(tag: string | null = null): string | null {
         try {
-            return (tag != null ? localStorage.getItem('liveLayout:' + tag) : null) ??
-                localStorage.getItem('liveLayout');
+            return localStorage.getItem(tag != null ? 'liveLayout:' + tag : 'liveLayout');
         } catch {
             return null;
         }

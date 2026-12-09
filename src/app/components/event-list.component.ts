@@ -20,52 +20,50 @@ import { MatMiniFabButton } from '@angular/material/button';
         background: var(--app-surface-muted);
         border-radius: 100%;
     }
-    .container-event-list {
-        margin: 0px 10px;
-        height: auto;
-        overflow: hidden;
-     }
-    .right-event-list {
-         width: 50%;
-         float: right;
-     }
-    .left-event-list {
-        float: left;
-        width: 50%;
-        text-align: right;
-        overflow: hidden;
-     }
+    .events-toolbar {
+        margin: 10px 10px 12px;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 12px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+    .events-filter {
+        flex: 0 0 170px;
+    }
+    .events-date {
+        flex: 0 0 180px;
+    }
   `],
     encapsulation: ViewEncapsulation.None,
     template: `
   <div>
   
-    <div class="container-event-list" style="padding-top: 20px">
-      <div class="left-event-list" style="min-width:250px">
-        <mat-form-field style="padding:0px 15px">
-          <input matInput [max]="today" [matDatepicker]="picker" placeholder="Choose a date" (dateChange)="onDateChanged($event)">
-          <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
-          <mat-datepicker [dateClass]="dateClass" #picker></mat-datepicker>
-        </mat-form-field>
-      </div>
-      <div class="right-event-list" style="min-width:250px">
-        <mat-form-field style="padding:0px 15px">
-          <mat-select [(value)]="filterSelected" [disabled]="type() === 'cloud'" (selectionChange)="onFilterSelected($event.value)" placeholder="Filter">
-            <mat-option>All events</mat-option>
-            <mat-option [value]="'pin'">📌 Pinned</mat-option>
-            <mat-option [value]="'motion'">🍃 Motion</mat-option>
-            <mat-option [value]="'person'">🚶🏽 Person</mat-option>
-            <mat-option [value]="'vehicle'">🚗 Vehicle</mat-option>
-            <mat-option [value]="'pet'">🐕 Pet</mat-option>
-            <mat-option [value]="'audio'">🔊 Audio</mat-option>
-            <mat-option [value]="'face'">👨 Face</mat-option>
-          </mat-select>
-        </mat-form-field>
-      </div>
+    <div class="events-toolbar">
+      <ng-content></ng-content>
+      <mat-form-field class="events-filter" subscriptSizing="dynamic">
+        <mat-select [(value)]="filterSelected" [disabled]="type() === 'cloud'" (selectionChange)="onFilterSelected($event.value)" placeholder="All events">
+          <mat-option [value]="''">All events</mat-option>
+          <mat-option [value]="'pin'">📌 Pinned</mat-option>
+          <mat-option [value]="'motion'">🍃 Motion</mat-option>
+          <mat-option [value]="'person'">🚶🏽 Person</mat-option>
+          <mat-option [value]="'vehicle'">🚗 Vehicle</mat-option>
+          <mat-option [value]="'pet'">🐕 Pet</mat-option>
+          <mat-option [value]="'audio'">🔊 Audio</mat-option>
+          <mat-option [value]="'face'">👨 Face</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field class="events-date" subscriptSizing="dynamic">
+        <input matInput [max]="today" [matDatepicker]="picker" placeholder="Choose a date" (dateChange)="onDateChanged($event)">
+        <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
+        <mat-datepicker [dateClass]="dateClass" #picker></mat-datepicker>
+      </mat-form-field>
     </div>
   
     @if (!eventsLoaded) {
-      <mat-card>
+      <mat-card style="padding: 10px">
         Loading events...
       </mat-card>
     }
@@ -73,7 +71,7 @@ import { MatMiniFabButton } from '@angular/material/button';
       <div>
         @if (pinnedEvents.length + events.length > 0) {
           <div>
-            <p class="app-text-dark-secondary app-text-center" style="padding-top: 5px; padding-bottom: 5px">TIP: Hold mouse cursor on image for a couple seconds to show recorded video.</p>
+            <p class="app-text-dark-secondary app-text-center" style="padding-top: 5px; padding-bottom: 5px">Tip: Hover over a thumbnail to preview the video.</p>
             <div
               infinite-scroll
               [infiniteScrollDistance]="2"
@@ -137,7 +135,7 @@ export class EventListComponent implements OnInit {
     eventsLoaded = false;
     // autoplayOnHover = false;
     showFab = false;
-    filterSelected = undefined;
+    filterSelected = '';
 
     constructor(
         private loginService: LoginService,
@@ -145,6 +143,7 @@ export class EventListComponent implements OnInit {
     }
 
     readonly cameraId = input<number>(undefined); // can be -1 for all cameras events
+    readonly tag = input<string>(undefined);
     readonly cameras = input<CameraSettings[]>(undefined);
     readonly type = input<string>('local'); // 'local' or 'cloud'
 
@@ -217,6 +216,7 @@ export class EventListComponent implements OnInit {
     private loadPinnedEvents() {
         const filter = this.filterSelected;
         const cameraId = this.cameraId();
+        const tag = this.tag();
         this.eventListService.getEventList(
             this.loginService.server,
             this.loginService.login,
@@ -224,11 +224,12 @@ export class EventListComponent implements OnInit {
             -1,
             this.PINNED_EVENTS_TO_LOAD,
             this.type(),
-            'pin')
+            'pin',
+            tag)
                 .subscribe({
                     next: (events) => {
                         // Ignore a late response after the list was switched
-                        if (filter !== this.filterSelected || cameraId !== this.cameraId())
+                        if (filter !== this.filterSelected || cameraId !== this.cameraId() || tag !== this.tag())
                             return;
                         this.pinnedEvents = events ?? [];
                         this.pinnedVideos = new Set(this.pinnedEvents.map(e => e.video));
@@ -259,7 +260,8 @@ export class EventListComponent implements OnInit {
             -1,
             this.EVENTS_TO_LOAD,
             this.type(),
-            this.filterSelected)
+            this.filterSelected,
+            this.tag())
                 .subscribe({
                     next: (events) => this.processEventList(events),
                     error: (e) => this.processEventListError(e)
@@ -277,7 +279,8 @@ export class EventListComponent implements OnInit {
             this.lastEventTime,
             this.EVENTS_TO_LOAD,
             this.type(),
-            this.filterSelected)
+            this.filterSelected,
+            this.tag())
                 .subscribe({
                     next: (events) => this.processEventList(events),
                     error: (e) => this.processEventListError(e)
@@ -349,7 +352,8 @@ export class EventListComponent implements OnInit {
                 selectedDate.getTime(),
                 this.EVENTS_TO_LOAD,
                 this.type(),
-                this.filterSelected)
+                this.filterSelected,
+                this.tag())
                     .subscribe({
                         next: (events) => this.processEventList(events),
 //                      error: (e) => this.processEventListError(e)

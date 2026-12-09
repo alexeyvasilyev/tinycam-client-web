@@ -76,22 +76,29 @@ import { LiveComponent } from './live.component';
         margin-bottom: 2px;
         min-height: 56px;
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         justify-content: space-between;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
      }
     .live-right {
          flex: none;
+         margin-left: auto;
+         display: flex;
+         align-items: center;
+         white-space: nowrap;
          text-align: center;
     }
-    /* Shrinks before the buttons wrap to the next line */
+    /* Shrinks before the toolbar scrolls horizontally */
     .live-left {
         flex: 1 1 210px;
         max-width: 390px;
     }
     .live-view {
         position: relative;
-        background-color: #212121;
+        background-color: var(--app-video-background);
         overflow: auto;
     }
     /* Full screen fallback if Fullscreen API is not supported (iPhone) */
@@ -103,6 +110,7 @@ import { LiveComponent } from './live.component';
     /* Up to twice the default mat-form-field width (180px) */
     .camera-select {
         width: 100%;
+        min-width: 160px;
     }
   `],
     template: `
@@ -117,26 +125,24 @@ import { LiveComponent } from './live.component';
           @if (cameras.length > 0) {
             <div>
               <div class="live-container">
-                <div class="live-left">
-                  @if (cameras.length > 1) {
-                    <div>
-                      <div style="margin:0px 15px;">
-                        <mat-form-field color="accent" class="camera-select" subscriptSizing="dynamic">
-                          <mat-select [(value)]="cameraSelected" (selectionChange)="onSelected($event.value)" placeholder="Camera view">
-                            @for (camera of cameras; track camera) {
-                              <mat-option [value]="camera">
-                                {{getCameraName(camera)}}
-                              </mat-option>
-                            }
-                          </mat-select>
-                        </mat-form-field>
-                      </div>
+                @if (cameras.length > 1) {
+                  <div class="live-left">
+                    <div style="margin:0px 15px;">
+                      <mat-form-field color="accent" class="camera-select" subscriptSizing="dynamic">
+                        <mat-select [(value)]="cameraSelected" (selectionChange)="onSelected($event.value)" placeholder="Camera view">
+                          @for (camera of cameras; track camera) {
+                            <mat-option [value]="camera">
+                              {{getCameraName(camera)}}
+                            </mat-option>
+                          }
+                        </mat-select>
+                      </mat-form-field>
                     </div>
-                  }
-                </div>
+                  </div>
+                }
                 <div class="live-right">
                   @if (status.motion !== undefined) {
-                    <span style="padding: 10px; margin-right:20px">
+                    <span style="padding: 10px; margin-right:10px">
                       @if (status.motion) {
                         <span matTooltip="Motion detected"><i class="fas fa-walking fa-lg faa-tada faa-slow animated" style="color:red"></i></span>
                       } @else {
@@ -145,7 +151,7 @@ import { LiveComponent } from './live.component';
                     </span>
                   }
                   @if (isRecordingSupported()) {
-                    <span style="margin-right:20px">
+                    <span style="margin-right:10px">
                       <!-- Recording works while camera is streamed by web server, not saved on app restart -->
                       <!-- Same icons as recording button in tinyCam Monitor app (btn_record_on/off) -->
                       @if (status.recordingWeb) {
@@ -160,7 +166,7 @@ import { LiveComponent } from './live.component';
                     </span>
                   }
                   @if (isAudioListeningSupported()) {
-                    <span style="margin-right:20px">
+                    <span style="margin-right:10px">
                       <!-- Audio is played by live view (MP4 audio track or WAV for MJPEG) -->
                       @if (audioShown) {
                         <button mat-flat-button class="live-button audio-button audio-on" (click)="showHideAudio()" matTooltip="Stop audio"><svg class="rec-icon" viewBox="0 0 256 256" aria-hidden="true"><path [attr.d]="AUDIO_ON_ICON_PATH" fill="currentColor"/></svg></button>
@@ -169,7 +175,7 @@ import { LiveComponent } from './live.component';
                       }
                     </span>
                   }
-                  <span style="margin-right:20px;">
+                  <span style="margin-right:10px;">
                     @if (nippleShown) {
                       <span>
                         <button mat-flat-button class="live-button" (click)="showHideJoystick()" matTooltip="Hide joystick"><svg class="joystick-icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="JOYSTICK_ICON_PATH" fill="currentColor"/></svg></button>
@@ -178,14 +184,18 @@ import { LiveComponent } from './live.component';
                       <button mat-raised-button class="live-button" [disabled]="!isPtzPanTiltSupported()" (click)="showHideJoystick()" matTooltip="Show joystick"><svg class="joystick-icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="JOYSTICK_ICON_PATH" fill="currentColor"/></svg></button>
                     }
                   </span>
-                  <button mat-raised-button class="live-button" [disabled]="!isPtzPresetsSupported()" (click)="gotoPreset(1)" matTooltip="Go to preset 1">1</button>
-                  <button mat-raised-button class="live-button" [disabled]="!isPtzPresetsSupported()" (click)="gotoPreset(2)" matTooltip="Go to preset 2">2</button>
-                  <button mat-raised-button class="live-button" [disabled]="!isPtzPresetsSupported()" (click)="gotoPreset(3)" matTooltip="Go to preset 3">3</button>
-                  <button mat-raised-button class="live-button" [disabled]="!isPtzPresetsSupported()" (click)="gotoPreset(4)" matTooltip="Go to preset 4">4</button>
-                  <button mat-raised-button class="live-button" style="margin-left:20px;" matTooltip="Share livestream" (click)="shareRtspLiveStream()">
-                    <i class="fas fa-link"></i>
+                  <button mat-raised-button class="live-button" [disabled]="!isPtzPresetsSupported()" [matMenuTriggerFor]="presetsMenu" matTooltip="Presets">
+                    <i class="fas fa-map-marker-alt"></i>
                   </button>
-                  <button mat-icon-button [matMenuTriggerFor]="menu"><i class="fas fa-ellipsis-v fa-lg" style="color:var(--app-text);"></i></button>
+                  <mat-menu #presetsMenu="matMenu">
+                    @for (p of presets; track p) {
+                      <button mat-menu-item (click)="gotoPreset(p)">
+                        <i class="fas fa-map-marker-alt"></i> &nbsp;
+                        <span>Preset {{p}}</span>
+                      </button>
+                    }
+                  </mat-menu>
+                  <button mat-icon-button [matMenuTriggerFor]="menu" style="margin-left:12px;"><i class="fas fa-ellipsis-v fa-lg" style="color:var(--app-text);"></i></button>
                   <mat-menu #menu="matMenu">
                     <button mat-menu-item (click)="sendCameraMotionEvent()">
                       <i class="fas fa-walking fa-lg"></i> &nbsp;
@@ -213,6 +223,10 @@ import { LiveComponent } from './live.component';
                       <i class="fas fa-map-marker-alt"></i> &nbsp;
                       <span>Save preset</span>
                     </button>
+                    <button mat-menu-item (click)="shareRtspLiveStream()">
+                      <i class="fas fa-link"></i> &nbsp;
+                      <span>Share livestream</span>
+                    </button>
                     <button mat-menu-item (click)="openInfoDialog()">
                       <i class="fas fa-info fa-lg"></i> &nbsp;
                       <span>Info</span>
@@ -232,7 +246,7 @@ import { LiveComponent } from './live.component';
             <div #live class="live-view view-corner-host" [class.pseudo-full-screen]="pseudoFullScreen()"
               [class.controls-visible]="isFullScreen() && controlsVisible()" [style.height.px]="getLiveHeight()"
               (mousemove)="showControls()" animate.enter="app-fade-in">
-              <live [cameraId]="cameraSelected.id" [cameraName]="cameraSelected.name" [audio]="audioShown" [viewHeightPx]="getLiveHeight()" [showStatus]="true" (dblclick)="liveDoubleClick()" (click)="liveSingleClick()"></live>
+              <live [cameraId]="cameraSelected.id" [cameraName]="cameraSelected.name" [audio]="audioShown" [viewHeightPx]="getLiveHeight()" [showStatus]="true" [batteryLevel]="status.battery_level" [batteryCharging]="status.battery_charging ?? false" (dblclick)="liveDoubleClick()" (click)="liveSingleClick()"></live>
               <button type="button" class="view-corner-button" [attr.aria-label]="isFullScreen() ? 'Exit full screen' : 'Full screen'"
                 [matTooltip]="isFullScreen() ? '' : 'Full screen'" (click)="toggleFullScreen()" (dblclick)="$event.stopPropagation()">
                 @if (isFullScreen()) {
@@ -406,10 +420,13 @@ export class LiveCamListComponent extends CamListSelectionComponent {
     showMultipleScreen() {
         if (this.cameras == null || this.cameras.length <= 1)
             return;
+        const queryParams: Params = {};
+        const tag = StorageUtils.getLiveTag();
+        if (tag != null)
+            queryParams['tag'] = tag;
         if (document.documentElement.scrollTop > 0)
-            this.router.navigate(['/livem'], { queryParams: { bottom: "yes" } });
-        else
-            this.router.navigate(['/livem']);
+            queryParams['bottom'] = 'yes';
+        this.router.navigate(['/livem'], Object.keys(queryParams).length ? { queryParams } : undefined);
     }
 
     showHideJoystick() {
@@ -425,6 +442,7 @@ export class LiveCamListComponent extends CamListSelectionComponent {
     }
 
     recRequestRunning = false;
+    readonly presets = [1, 2, 3, 4, 5, 6, 7, 8];
     // Pan/tilt button icon of tinyCam Monitor app (ic_camera_control_white_24dp)
     readonly JOYSTICK_ICON_PATH = 'M9,12C9,11.19 9.3,10.5 9.89,9.89C10.5,9.3 11.19,9 12,9C12.81,9 13.5,9.3 14.11,9.89C14.7,10.5 15,11.19 15,12C15,12.81 14.7,13.5 14.11,14.11C13.5,14.7 12.81,15 12,15C11.19,15 10.5,14.7 9.89,14.11C9.3,13.5 9,12.81 9,12M5.53,8.44L7.31,10.22L5.53,12L7.31,13.78L5.53,15.56L2,12L5.53,8.44M8.44,18.47L10.22,16.69L12,18.47L13.78,16.69L15.56,18.47L12,22L8.44,18.47M18.47,15.56L16.69,13.78L18.47,12L16.69,10.22L18.47,8.44L22,12L18.47,15.56M15.56,5.53L13.78,7.31L12,5.53L10.22,7.31L8.44,5.53L12,2L15.56,5.53Z';
     // Icons of tinyCam Monitor app (ic_video_camera_fill_white_20dp, ic_video_camera_slash_fill_white_20dp)
@@ -883,9 +901,11 @@ export class LiveCamListComponent extends CamListSelectionComponent {
             this.nipple = null;
         }
         this.audioShown = false;
-        // Previous camera status (motion, recording) is not shown till the next status update
+        // Previous camera status (motion, recording, battery) is not shown till the next status update
         this.status = new Status();
         super.onSelected(camera);
+        if (this.timerSubscription)
+            this.startUpdateTimer(100);
     }
 
     // All cameras, cameras of the selected tag are shown
@@ -931,15 +951,21 @@ export class LiveCamListComponent extends CamListSelectionComponent {
             clearTimeout(this.timerSubscription);
         this.timerSubscription = setTimeout(() => {
             if (this.cameraSelected != null) {
+                const cameraId = (this.cameraSelected as CameraSettings).id;
                 this.statusService
-                    .getStatusCamera(this.loginService.server, this.loginService.login, (this.cameraSelected as CameraSettings).id)
+                    .getStatusCamera(this.loginService.server, this.loginService.login, cameraId)
                     .subscribe({
-                        next: (status) => this.processStatus(status),
+                        next: (status) => {
+                            if ((this.cameraSelected as CameraSettings)?.id === cameraId)
+                                this.processStatus(status);
+                            else if (this.timerSubscription)
+                                this.startUpdateTimer(100);
+                        },
                         error: (e) => this.processStatusError(e)
                     });
-                    // .then(
-                    // status => { this.processStatus(status); },
-                    // error => { this.processStatusError(error); });
+            } else if (this.timerSubscription) {
+                // Camera list is still loading, retry until a camera is selected
+                this.startUpdateTimer(500);
             }
         }, timeout);
     }

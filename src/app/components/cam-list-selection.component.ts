@@ -17,7 +17,8 @@ export class CamListSelectionComponent implements OnInit {
 
 
     cameras: CameraSettings[] = null;
-    cameraSelected: CameraSettings | number = null; // CameraSettings or number (-1)
+    tags: { name: string, count: number, color: string }[] = [];
+    cameraSelected: CameraSettings | number | string = null; // CameraSettings, tag name, or -1 (All cameras)
     allCamerasSupport: boolean = false;
     localCloudSelected: string = 'local'; // 'local' or 'cloud'
     errorMessage: string = null;
@@ -46,13 +47,34 @@ export class CamListSelectionComponent implements OnInit {
     ngOnDestroy() {
     }
 
-    onSelected(camera: CameraSettings | number): void {
+    onSelected(camera: CameraSettings | number | string): void {
         console.log(`Selected camera: '${camera instanceof CameraSettings ? camera.name : camera}'`);
         this.localCloudSelected = 'local';
-        // this.cameraId = camId;
-        //this.cameraSelected = camera;
-        StorageUtils.setLastCameraSelected(camera instanceof Object ? camera.id : camera);
-        // console.log('Selected: "' + target.value + '", camId: ' + camIdSelected);
+        if (typeof camera !== 'string')
+            StorageUtils.setLastCameraSelected(camera instanceof Object ? camera.id : camera);
+    }
+
+    get selectedCameraId(): number | undefined {
+        return this.cameraSelected instanceof Object ? this.cameraSelected.id : undefined;
+    }
+
+    get selectedTag(): string | undefined {
+        return typeof this.cameraSelected === 'string' ? this.cameraSelected : undefined;
+    }
+
+    get selectedTagItem(): { name: string, count: number, color: string } | undefined {
+        const tag = this.selectedTag;
+        return tag != null ? this.tags.find(t => t.name === tag) : undefined;
+    }
+
+    get selectedCameraName(): string {
+        if (this.cameraSelected === -1) return 'All cameras';
+        if (this.cameraSelected instanceof Object) return this.getCameraName(this.cameraSelected);
+        return '';
+    }
+
+    get selectedCameraCloudAccess(): boolean {
+        return this.cameraSelected instanceof Object && !!this.cameraSelected.cloudAccess;
     }
 
     processCamListError(error: HttpErrorResponse) {
@@ -71,6 +93,7 @@ export class CamListSelectionComponent implements OnInit {
         // console.log('processCamList()');
         if (cameras) {
             this.cameras = cameras;
+            this.tags = this.allCamerasSupport ? CameraSettings.getTags(cameras) : [];
             console.log('Total cameras: ' + cameras.length);
         } else {
             console.log('No cameras found.');

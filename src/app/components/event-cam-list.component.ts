@@ -3,23 +3,36 @@ import { CamListSelectionComponent } from './cam-list-selection.component';
 import { MatCard } from '@angular/material/card';
 import { MatButtonToggleGroup, MatButtonToggle } from '@angular/material/button-toggle';
 import { MatFormField } from '@angular/material/input';
-import { MatSelect, MatOption } from '@angular/material/select';
-import { NgTemplateOutlet } from '@angular/common';
+import { MatSelect, MatOption, MatSelectTrigger } from '@angular/material/select';
 import { EventListComponent } from './event-list.component';
 
 @Component({
     selector: 'event-cam-list',
     styles: [`
-    .my-card {
-      margin-bottom: 20px;
+    .events-camera {
+      flex: 1 1 210px;
+      min-width: 180px;
+      max-width: 390px;
     }
-    .left {
-      overflow: hidden;
+    .events-cloud {
+      flex: none;
     }
-    .right {
-      float: right;
-      width: auto;
-      margin-left: 10px;
+    .tag-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tag-badge {
+      display: inline-block;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      box-sizing: border-box;
+      border-radius: 9px;
+      color: #ffffff;
+      font-size: 11px;
+      line-height: 18px;
+      text-align: center;
     }
   `],
     template: `
@@ -33,44 +46,47 @@ import { EventListComponent } from './event-list.component';
         <div>
           @if (cameras.length > 0) {
             <div>
-              @if (cameras.length > 1) {
-                  <div class="right">
-                    @if (cameraSelected !== null && cameraSelected.cloudAccess) {
-                      <mat-button-toggle-group [(value)]="localCloudSelected">
-                        <mat-button-toggle value="local">Local</mat-button-toggle>
-                        <mat-button-toggle value="cloud">Cloud</mat-button-toggle>
-                      </mat-button-toggle-group>
-                    }
-                  </div>
-                  <div class="left">
-                    <mat-form-field color="accent" style="width:100%">
-                      <mat-select [(value)]="cameraSelected" (selectionChange)="onSelected($event.value)" placeholder="Camera events">
-                        <mat-option [value]="-1" >All cameras</mat-option>
-                        @for (camera of cameras; track camera) {
-                          <mat-option [value]="camera">
-                            {{getCameraName(camera)}}
-                          </mat-option>
+              <event-list [type]="localCloudSelected" [cameraId]="selectedCameraId" [tag]="selectedTag" [cameras]="cameras">
+                @if (cameras.length > 1) {
+                  <mat-form-field color="accent" class="events-camera" subscriptSizing="dynamic">
+                    <mat-select [(value)]="cameraSelected" (selectionChange)="onSelected($event.value)" placeholder="Camera events">
+                      <mat-select-trigger>
+                        @if (selectedTagItem; as tag) {
+                          <span class="tag-option">
+                            <span>{{tag.name}}</span>
+                            <span class="tag-badge" [style.background]="tag.color">{{tag.count}}</span>
+                          </span>
+                        } @else {
+                          {{selectedCameraName}}
                         }
-                      </mat-select>
-                    </mat-form-field>
-                  </div>
-                  @if (cameraSelected !== null) {
-                    <span>
-                      <ng-container *ngTemplateOutlet="liveview_content">
-                      </ng-container>
-                    </span>
+                      </mat-select-trigger>
+                      <mat-option [value]="-1">All cameras</mat-option>
+                      @for (tag of tags; track tag.name) {
+                        <mat-option [value]="tag.name">
+                          <span class="tag-option">
+                            <span>{{tag.name}}</span>
+                            <span class="tag-badge" [style.background]="tag.color">{{tag.count}}</span>
+                          </span>
+                        </mat-option>
+                      }
+                      @for (camera of cameras; track camera) {
+                        <mat-option [value]="camera">
+                          {{getCameraName(camera)}}
+                        </mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  @if (selectedCameraCloudAccess) {
+                    <mat-button-toggle-group class="events-cloud" [(value)]="localCloudSelected">
+                      <mat-button-toggle value="local">Local</mat-button-toggle>
+                      <mat-button-toggle value="cloud">Cloud</mat-button-toggle>
+                    </mat-button-toggle-group>
                   }
-                  @if (cameraSelected === null) {
-                    <span>
-                      <ng-container *ngTemplateOutlet="liveview_content_multiple">
-                      </ng-container>
-                    </span>
-                  }
-              }
-              <event-list [type]="localCloudSelected" [cameraId]="cameraSelected.id" [cameras]="cameras"></event-list>
+                }
+              </event-list>
             </div>
           } @else {
-            <mat-card>No cameras added.</mat-card>
+            <mat-card style="padding: 10px">No cameras added.</mat-card>
           }
         </div>
       } @else {
@@ -80,7 +96,7 @@ import { EventListComponent } from './event-list.component';
     </div>
     `,
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [MatCard, MatButtonToggleGroup, MatButtonToggle, MatFormField, MatSelect, MatOption, NgTemplateOutlet, EventListComponent]
+    imports: [MatCard, MatButtonToggleGroup, MatButtonToggle, MatFormField, MatSelect, MatOption, MatSelectTrigger, EventListComponent]
 })
 
 export class EventCamListComponent extends CamListSelectionComponent {
