@@ -31,7 +31,7 @@ export interface VideoDialogData {
       <div class="video-box" [style.aspect-ratio]="aspectRatio">
         <video animate.enter="app-fade-in" #component id='mp4video' class="video-js vjs-default-skin vjs-big-play-centered"
           controls (error)="handleVideoError()" (playing)="handleVideoPlaying()" poster="{{data.imageUrl}}"
-          data-setup='{"playbackRates": [0.1, 0.5, 1, 2, 3]}'>
+          data-setup='{"playbackRates": [0.1, 0.5, 1, 2, 5]}'>
         </video>
       </div>
     `,

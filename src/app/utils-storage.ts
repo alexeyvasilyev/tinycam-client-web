@@ -147,6 +147,23 @@ export default class StorageUtils {
         }
     }
 
+    // Sound of recordings on timeline, on by default
+    static getTimelineSound(): boolean {
+        try {
+            return localStorage.getItem('timelineSound') !== 'false';
+        } catch {
+            return true;
+        }
+    }
+
+    static setTimelineSound(on: boolean) {
+        try {
+            localStorage.setItem('timelineSound', on ? 'true' : 'false');
+        } catch {
+            // Sound state still works for the current page when storage is unavailable.
+        }
+    }
+
     // Multiple cameras layout id (see live-layouts.ts), saved independently for All cameras and each tag.
     static getLiveLayout(tag: string | null = null): string | null {
         try {

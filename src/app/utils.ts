@@ -36,7 +36,7 @@ export default class Utils {
     }
 
 
-    static getEventColor(event: EventRecord): string {
+    static getEventColor(event: Pick<EventRecord, 'motion'>): string {
       if (event.motion === undefined)
           return null;
       switch (event.motion) {

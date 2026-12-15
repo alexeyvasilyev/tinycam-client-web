@@ -3,13 +3,21 @@ import { CameraSettings, EventRecord } from '../models'
 import { EventListService, LoginService } from '../services';
 import { HttpErrorResponse } from '@angular/common/http';
 import Utils from '../utils';
+import StorageUtils from '../utils-storage';
 import { ResizeObserver } from '@juggle/resize-observer';
 import { MatCard } from '@angular/material/card';
 import { MatButton } from '@angular/material/button';
-import { NgStyle } from '@angular/common';
+import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 
 declare const Timeline: any;
 declare const TimeRecord: any;
+
+interface TimelineEvent {
+    time: number; // epoch
+    duration: number; // msec
+    motion: string;
+    recording: EventRecord;
+}
 // declare const INTERVAL_DAY_7: any;
 // declare const INTERVAL_DAY_1: any;
 // declare const INTERVAL_HOUR_12: any;
@@ -54,20 +62,6 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
       font-size: 24px;
     }
     .button:hover {
-      background-color: #424242;
-      box-shadow: 0 0 2px rgba(0,0,0,.12), 0 2px 2px rgba(0,0,0,.2);
-    }
-    .button-selectable {
-      background-color: #212121;
-      border: none;
-      color: white;
-      padding: 4px 0px;
-      text-align: center;
-      text-decoration: none;
-      margin: 0px 1px;
-      font-size: 18px;
-    }
-    .button-selectable:hover {
       background-color: #424242;
       box-shadow: 0 0 2px rgba(0,0,0,.12), 0 2px 2px rgba(0,0,0,.2);
     }
@@ -137,7 +131,7 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
           (error)="handleVideoError()" (playing)="handleVideoPlaying()"
           (pause)="handleVideoStoppedPaused()" (ended)="handleVideoEnded()"
           (loadstart)="handleVideoLoadStart()" (loadeddata)="handleVideoLoadedData()"
-          (click)="handleVideoClicked()" (dblclick)="toggleFullScreen()" src="{{videoUrl}}">
+          (click)="handleVideoClicked()" (dblclick)="toggleFullScreen()" [muted]="!soundOn" src="{{videoUrl}}">
           Your browser does not support the video tag.
         </video>
         <div style="padding:5px;"
@@ -168,14 +162,14 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
     </div>
   
     <div style="padding: 20px; text-align: center;">
-      <button mat-raised-button class="button" (click)="timeline.decreaseInterval();">
-        <span>
-          <i class="fas fa-plus"></i>
-        </span>
-      </button>
       <button mat-raised-button class="button" (click)="timeline.increaseInterval();">
         <span>
           <i class="fas fa-minus"></i>
+        </span>
+      </button>
+      <button mat-raised-button class="button" (click)="timeline.decreaseInterval();">
+        <span>
+          <i class="fas fa-plus"></i>
         </span>
       </button>
   
@@ -207,60 +201,46 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
         </span>
       </button>
   
+      <button mat-raised-button class="button" (click)="toggleSound();" style="margin-left:30px;"
+        [attr.aria-label]="soundOn ? 'Turn sound off' : 'Turn sound on'">
+        @if (soundOn) {
+          <span>
+            <i class="fas fa-volume-up fa-fw"></i>
+          </span>
+        }
+        @if (!soundOn) {
+          <span>
+            <i class="fas fa-volume-mute fa-fw"></i>
+          </span>
+        }
+      </button>
+      <button mat-raised-button class="button" [matMenuTriggerFor]="speedMenu" aria-label="Playback speed">
+        <span>{{playerSpeed}}x</span>
+      </button>
+      <mat-menu #speedMenu="matMenu">
+        @for (speed of SPEEDS; track speed) {
+          <button mat-menu-item (click)="setSpeed(speed)">
+            <span [style.font-weight]="speed == playerSpeed ? 'bold' : null">{{speed}}x</span>
+          </button>
+        }
+      </mat-menu>
+  
       <button mat-raised-button class="button" (click)="toggleFullScreen();" style="margin-left:30px;">
         <span>
           <i class="fas fa-expand"></i>
         </span>
       </button>
-  
-      <button mat-raised-button class="button" (click)="handleMoreClicked();" style="margin-left:30px;">
-        @if (!moreButtons) {
-          <span>
-            <i class="fas fa-angle-down"></i>
-          </span>
-        }
-        @if (moreButtons) {
-          <span mat-raised-button>
-            <i class="fas fa-angle-up"></i>
-          </span>
-        }
-      </button>
-  
-      @if (moreButtons) {
-        <div style="padding-top:20px;">
-          <button mat-raised-button class="button-selectable" (click)="setSpeed(0.1);" style="margin-left:30px;" [ngStyle]="{'opacity':playerSpeed==0.1?'0.5':'1.0'}">
-            <span>0.1x</span>
-          </button>
-          <button mat-raised-button class="button-selectable" (click)="setSpeed(0.5);" [ngStyle]="{'opacity':playerSpeed==0.5?'0.5':'1.0'}">
-            <span>0.5x</span>
-          </button>
-          <button mat-raised-button class="button-selectable" (click)="setSpeed(1.0);" [ngStyle]="{'opacity':playerSpeed==1.0?'0.5':'1.0'}">
-            <span>1x</span>
-          </button>
-          <button mat-raised-button class="button-selectable" (click)="setSpeed(2.0);" [ngStyle]="{'opacity':playerSpeed==2.0?'0.5':'1.0'}">
-            <span>2x</span>
-          </button>
-          <button mat-raised-button class="button-selectable" (click)="setSpeed(3.0);" [ngStyle]="{'opacity':playerSpeed==3.0?'0.5':'1.0'}">
-            <span>3x</span>
-          </button>
-          <!-- <a href="{{this.videoUrl}}" download class="button" style="margin-left:30px;" target="_blank">
-          <i class="fas fa-download"></i>
-        </a> -->
-      </div>
-    }
   </div>
   
   <div style="padding:10px;">
-    @if (moreButtons) {
-      <div class="timeline-legend">
-        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #1de9b6;"></span>motion</span>
-        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #ae5a41;"></span>audio</span>
-        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #74559e;"></span>person</span>
-        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #1b85b8;"></span>vehicle</span>
-        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #827717;"></span>face</span>
-        <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #784646;"></span>pet</span>
-      </div>
-    }
+    <div class="timeline-legend">
+      <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #1de9b6;"></span>motion</span>
+      <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #ae5a41;"></span>audio</span>
+      <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #74559e;"></span>person</span>
+      <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #1b85b8;"></span>vehicle</span>
+      <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #827717;"></span>face</span>
+      <span class="timeline-legend-item"><span class="timeline-legend-dot" style="background-color: #784646;"></span>pet</span>
+    </div>
     <p>Keys <b>+</b>/<b>-</b> - increase/decrease timeline scale.<br/>
     Keys <b>Left</b>/<b>Right</b>/<b>A</b>/<b>D</b> - previous/next events.<br/>
     @if (multipleTimeline()) {
@@ -270,7 +250,7 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
   </div>
   `,
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [MatCard, MatButton, NgStyle]
+    imports: [MatCard, MatButton, MatMenuTrigger, MatMenu, MatMenuItem]
 })
 
 export class TimelineComponent implements OnInit {
@@ -293,7 +273,8 @@ export class TimelineComponent implements OnInit {
     videoLoading = false;
     videoError = false;
     playerSpeed = 1.0;
-    moreButtons = false;
+    readonly SPEEDS = [0.1, 0.5, 1, 2, 5];
+    soundOn = StorageUtils.getTimelineSound();
     // showOnScreenButton = true;
 
     // private noOldArchivesAvailable: boolean[] = null;
@@ -314,6 +295,7 @@ export class TimelineComponent implements OnInit {
     readonly canvasTimelineEl = viewChild<ElementRef>('canvasTimeline');
     readonly videoEl = viewChild<ElementRef>('videoComponent');
     readonly mainEl = viewChild<ElementRef>('mainComponent');
+    readonly speedMenuTrigger = viewChild(MatMenuTrigger);
 
     ngOnInit() {
         // console.log('ngOnInit()');
@@ -341,8 +323,8 @@ export class TimelineComponent implements OnInit {
         this.timeline.setIntervalWithAnimation(INTERVAL_DAY_1);
         this.timeline.setCanvas(this.canvasTimelineEl().nativeElement);
         this.timeline.setTimeSelectedCallback(this.timeSelectedCallback.bind(this));
-        // this.timeline.setRequestMoreBackgroundDataCallback(this.requestMoreBackgroundData.bind(this));
-        this.timeline.setRequestMoreMajor1DataCallback(this.requestMoreVideoEvents.bind(this));
+        // Background records are all recordings, major1 records can be missed if there was no motion
+        this.timeline.setRequestMoreBackgroundDataCallback(this.requestMoreVideoEvents.bind(this));
 
         this.events = new Array(options.timelines);
         // this.noOldArchivesAvailable = new Array(options.timelines);
@@ -398,7 +380,8 @@ export class TimelineComponent implements OnInit {
     }
 
     handleKeyDown(event: KeyboardEvent) {
-        if (event.repeat) return;
+        // Keys are used by the opened speed menu
+        if (event.repeat || this.speedMenuTrigger()?.menuOpen) return;
         console.log("Key down: " + event.key);
         switch(event.key) {
             case "a":
@@ -531,8 +514,9 @@ export class TimelineComponent implements OnInit {
         }
     }
 
-    handleMoreClicked() {
-        this.moreButtons = !this.moreButtons;
+    toggleSound() {
+        this.soundOn = !this.soundOn;
+        StorageUtils.setTimelineSound(this.soundOn);
     }
 
     setSpeed(speed: number) {
@@ -592,7 +576,9 @@ export class TimelineComponent implements OnInit {
         // Called by timeline canvas (not Angular) event handlers
         this.changeDetectorRef.markForCheck();
         if (record) {
-            const playerPosition = Math.floor(Math.max(timestampMsec - record.timestampMsec, 0) / 1000);
+            // Motion event can start in the middle of the recording
+            const recordingMsec = new Date(record.object.time).getTime();
+            const playerPosition = Math.floor(Math.max(timestampMsec - recordingMsec, 0) / 1000);
             this.playRecord(record, playerPosition);
             this.videoError = false;
         } else {
@@ -958,34 +944,49 @@ export class TimelineComponent implements OnInit {
 
     private getVideoEventRecords(timelineIndex: number): object[] {
         console.log(`getVideoEventRecords(${timelineIndex})`);
-        let records = [];
-        for (let event of this.events[timelineIndex]) {
-            const l = new Date(event.time).getTime();
-            records.push(new TimeRecord(l, event.duration, event));
+        return this.getTimelineEvents(timelineIndex)
+            .map(event => new TimeRecord(event.time, event.duration, event.recording));
+    }
+
+    /**
+     * Events shown over the recordings, newest first. These are motion events for continuous recording
+     * and recordings itself if recorded on motion only.
+     */
+    private getTimelineEvents(timelineIndex: number): TimelineEvent[] {
+        const recordings = this.events[timelineIndex];
+        const continuous = recordings.some(recording => recording.events);
+        const events: TimelineEvent[] = [];
+        for (let recording of recordings) {
+            if (recording.events) {
+                for (let event of recording.events) {
+                    events.push({
+                        time: event.time,
+                        duration: Math.max(event.duration, 1500),
+                        motion: event.motion,
+                        recording: recording
+                    });
+                }
+            } else if (!continuous || recording.motion !== undefined) {
+                events.push({
+                    time: new Date(recording.time).getTime(),
+                    duration: recording.duration,
+                    motion: recording.motion,
+                    recording: recording
+                });
+            }
         }
-        return records;
+        return continuous ? events.sort((a, b) => b.time - a.time) : events;
     }
 
     private getAudioEventRecords(timelineIndex: number): object[] {
-        let records = [];
-        for (let event of this.events[timelineIndex]) {
-            if (event.motion !== 'motion') {
-                const l = new Date(event.time).getTime();
-                const color = Utils.getEventColor(event);
-                records.push(new TimeRecord(l, event.duration, event, color));
-            }
-        }
-        return records;
+        return this.getTimelineEvents(timelineIndex)
+            .filter(event => event.motion !== 'motion')
+            .map(event => new TimeRecord(event.time, event.duration, event.recording, Utils.getEventColor(event)));
     }
 
     private getBackgroundRecords(timelineIndex: number): object[] {
-        // let records = [];
-        // for (let archive of this.archives[timelineIndex]) {
-        //     let l = new Date(archive.date).getTime();
-        //     records.push(new TimeRecord(l, archive.duration, archive));
-        // }
-        // return records;
-        return this.getVideoEventRecords(timelineIndex);
+        return this.events[timelineIndex]
+            .map(recording => new TimeRecord(new Date(recording.time).getTime(), recording.duration, recording));
     }
 
     getEventImage(event: EventRecord): string {
