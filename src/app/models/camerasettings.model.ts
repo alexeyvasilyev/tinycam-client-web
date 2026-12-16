@@ -16,6 +16,7 @@ export class CameraSettings {
     ptzCapabilities: number;
     audioListening: boolean;
     cloudAccess: boolean;
+    smbAccess?: boolean; // SMB service is set up in the app, not sent by old servers
     tags?: string[]; // camera tags, not sent by old servers
 
     // Tag colors of app drawer (UIUtils.getTagColor), index 0 is all cameras

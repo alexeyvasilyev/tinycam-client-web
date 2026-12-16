@@ -46,7 +46,9 @@ import { MatMiniFabButton } from '@angular/material/button';
       <mat-form-field class="events-filter" subscriptSizing="dynamic">
         <mat-select [(value)]="filterSelected" [disabled]="type() === 'cloud'" (selectionChange)="onFilterSelected($event.value)" placeholder="All events">
           <mat-option [value]="''">All events</mat-option>
-          <mat-option [value]="'pin'">📌 Pinned</mat-option>
+          @if (type() !== 'smb') {
+            <mat-option [value]="'pin'">📌 Pinned</mat-option>
+          }
           <mat-option [value]="'motion'">🍃 Motion</mat-option>
           <mat-option [value]="'person'">🚶🏽 Person</mat-option>
           <mat-option [value]="'vehicle'">🚗 Vehicle</mat-option>
@@ -83,7 +85,7 @@ import { MatMiniFabButton } from '@angular/material/button';
                     [number]="i"
                     [event]="event"
                     [cameraName]="getCameraName(event)"
-                  [actionCommands]="loginService.login.isAdmin()"></event>
+                  [actionCommands]="isActionCommandsAvailable()"></event>
                 </div>
               }
               @for (event of events; track event; let i = $index) {
@@ -92,7 +94,7 @@ import { MatMiniFabButton } from '@angular/material/button';
                     [number]="pinnedEvents.length + i"
                     [event]="event"
                     [cameraName]="getCameraName(event)"
-                  [actionCommands]="loginService.login.isAdmin()"></event>
+                  [actionCommands]="isActionCommandsAvailable()"></event>
                 </div>
               }
               @if (isFabShown()) {
@@ -108,7 +110,7 @@ import { MatMiniFabButton } from '@angular/material/button';
           </div>
         } @else {
           <mat-card class="app-text-center" style="padding: 20px">
-            <p class="app-text-dark">No events found.</p>
+            <p class="app-text-dark">{{errorMessage ?? 'No events found.'}}</p>
           </mat-card>
         }
       </div>
@@ -136,6 +138,9 @@ export class EventListComponent implements OnInit {
     // autoplayOnHover = false;
     showFab = false;
     filterSelected = '';
+    errorMessage: string | null = null;
+    // Incremented when the list is reloaded. Late responses of the previous list are ignored.
+    private listId = 0;
 
     constructor(
         private loginService: LoginService,
@@ -145,7 +150,7 @@ export class EventListComponent implements OnInit {
     readonly cameraId = input<number>(undefined); // can be -1 for all cameras events
     readonly tag = input<string>(undefined);
     readonly cameras = input<CameraSettings[]>(undefined);
-    readonly type = input<string>('local'); // 'local' or 'cloud'
+    readonly type = input<string>('local'); // 'local', 'smb' or 'cloud'
 
     // Camera name is shown for events of all cameras
     getCameraName(event: EventRecord): string | null {
@@ -203,7 +208,12 @@ export class EventListComponent implements OnInit {
 
     // Pinned events go first only in the default list: all events, latest first
     private isPinnedFirst(): boolean {
-        return !this.filterSelected && this.type() !== 'cloud';
+        return !this.filterSelected && this.type() === 'local';
+    }
+
+    // Events can be pinned or deleted in local storage only
+    isActionCommandsAvailable(): boolean {
+        return this.loginService.login.isAdmin() && this.type() !== 'smb';
     }
 
     private clearEvents() {
@@ -211,32 +221,32 @@ export class EventListComponent implements OnInit {
         this.pinnedEvents = [];
         this.pinnedVideos.clear();
         this.lastEventTime = -1;
+        this.errorMessage = null;
+        this.listId++;
     }
 
     private loadPinnedEvents() {
-        const filter = this.filterSelected;
-        const cameraId = this.cameraId();
-        const tag = this.tag();
+        const listId = this.listId;
         this.eventListService.getEventList(
             this.loginService.server,
             this.loginService.login,
-            cameraId,
+            this.cameraId(),
             -1,
             this.PINNED_EVENTS_TO_LOAD,
             this.type(),
             'pin',
-            tag)
+            this.tag())
                 .subscribe({
                     next: (events) => {
                         // Ignore a late response after the list was switched
-                        if (filter !== this.filterSelected || cameraId !== this.cameraId() || tag !== this.tag())
+                        if (listId !== this.listId)
                             return;
                         this.pinnedEvents = events ?? [];
                         this.pinnedVideos = new Set(this.pinnedEvents.map(e => e.video));
                         this.events = this.events.filter(e => !this.pinnedVideos.has(e.video));
                         this.changeDetectorRef.markForCheck();
                     },
-                    error: (e) => this.processEventListError(e)
+                    error: (e) => console.error('Failed to load pinned events', e.message)
                 });
     }
 
@@ -253,6 +263,7 @@ export class EventListComponent implements OnInit {
         //     '2017-02-21T13:30:40+00:00',
         //     this.EVENTS_TO_LOAD)
         //         .then(events => { this.processEventList(events); });
+        const listId = this.listId;
         this.eventListService.getEventList(
             this.loginService.server,
             this.loginService.login,
@@ -263,8 +274,8 @@ export class EventListComponent implements OnInit {
             this.filterSelected,
             this.tag())
                 .subscribe({
-                    next: (events) => this.processEventList(events),
-                    error: (e) => this.processEventListError(e)
+                    next: (events) => this.processEventList(events, listId),
+                    error: (e) => this.processEventListError(e, listId)
                 });
     }
 
@@ -272,6 +283,7 @@ export class EventListComponent implements OnInit {
         console.log('Loading more ' + this.EVENTS_TO_LOAD + ' events...');
         if (this.lastEventTime < 0)
             return;
+        const listId = this.listId;
         this.eventListService.getEventList(
             this.loginService.server,
             this.loginService.login,
@@ -282,15 +294,19 @@ export class EventListComponent implements OnInit {
             this.filterSelected,
             this.tag())
                 .subscribe({
-                    next: (events) => this.processEventList(events),
-                    error: (e) => this.processEventListError(e)
+                    next: (events) => this.processEventList(events, listId),
+                    error: (e) => this.processEventListError(e, listId)
                 });
             // .then(events => { this.processEventList(events); },
             //       error => { this.processEventListError(error); });
     }
 
-    private processEventListError(error: HttpErrorResponse) {
-        console.error('Error in getCamList()', error.message);
+    private processEventListError(error: HttpErrorResponse, listId: number) {
+        console.error('Error in getEventList()', error.message);
+        if (listId !== this.listId) return;
+        // Server sends text, e.g. "Error: Wrong username or password" for SMB
+        this.errorMessage = typeof error.error === 'string' && error.error ? error.error : 'Failed to load events.';
+        this.eventsLoaded = true;
         this.changeDetectorRef.markForCheck();
         // Token expired
         // if (error.status == 401 || error.status == 403)
@@ -299,7 +315,8 @@ export class EventListComponent implements OnInit {
         // this.responseCode = -1;
     }
 
-    processEventList(events: EventRecord[]) {
+    processEventList(events: EventRecord[], listId: number) {
+        if (listId !== this.listId) return;
         if (events) {
             // console.log('Events: ' + events.length);
             // var newEvents = [];
@@ -345,6 +362,7 @@ export class EventListComponent implements OnInit {
             let selectedDate = new Date(event.value);
             // var tomorrow = new Date();
             selectedDate.setDate(selectedDate.getDate() + 1);
+            const listId = this.listId;
             this.eventListService.getEventList(
                 this.loginService.server,
                 this.loginService.login,
@@ -355,8 +373,8 @@ export class EventListComponent implements OnInit {
                 this.filterSelected,
                 this.tag())
                     .subscribe({
-                        next: (events) => this.processEventList(events),
-//                      error: (e) => this.processEventListError(e)
+                        next: (events) => this.processEventList(events, listId),
+                        error: (e) => this.processEventListError(e, listId)
                     });
         }
     }

@@ -293,9 +293,9 @@ export class EventComponent implements OnInit {
     getEventTitle(): string {
         const event = this.event();
         if (event.motion === undefined) {
-            return 'Recording - ' + (event.duration / 1000).toFixed() + ' sec';
+            return 'Recording - ' + Utils.humanReadableDuration(event.duration);
         } else {
-            return 'Motion - ' + (event.duration / 1000).toFixed() + ' sec';
+            return 'Motion - ' + Utils.humanReadableDuration(event.duration);
         }
     }
 

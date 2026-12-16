@@ -109,6 +109,11 @@ const INTERVAL_HOUR_12 =  12 * 60 * 60 * 1000;
         Loading archive...
       </mat-card>
     }
+    @if (errorMessage) {
+      <mat-card class="app-text-center app-card-warning" style="padding:10px">
+        {{errorMessage}}
+      </mat-card>
+    }
   
     @if (isAllEventsLoaded()) {
       <div>
@@ -272,6 +277,7 @@ export class TimelineComponent implements OnInit {
     videoPlaying = false;
     videoLoading = false;
     videoError = false;
+    errorMessage: string | null = null;
     playerSpeed = 1.0;
     readonly SPEEDS = [0.1, 0.5, 1, 2, 5];
     soundOn = StorageUtils.getTimelineSound();
@@ -290,7 +296,7 @@ export class TimelineComponent implements OnInit {
     readonly cameras = input<CameraSettings[]>(undefined);
     readonly selectedCameraId = input<number>(undefined);
     readonly multipleTimeline = input<boolean>(undefined);
-    readonly type = input<string>(undefined); // 'local' or 'cloud'
+    readonly type = input<string>(undefined); // 'local', 'smb' or 'cloud'
     readonly componentEl = viewChild<ElementRef>('component');
     readonly canvasTimelineEl = viewChild<ElementRef>('canvasTimeline');
     readonly videoEl = viewChild<ElementRef>('videoComponent');
@@ -734,6 +740,9 @@ export class TimelineComponent implements OnInit {
             this.eventsLoaded[i] = false;
             this.events[i] = [];
         }
+        const listId = ++this.listId;
+        this.errorMessage = null;
+        this.requestingMoreVideoEvents = false;
         for (let i = 0; i < timelines; ++i) {
             this.eventListService.getEventList(
                 this.loginService.server,
@@ -745,11 +754,14 @@ export class TimelineComponent implements OnInit {
                 '') // all events
                 .subscribe({
                     next: (events) => {
+                        if (listId !== this.listId) return;
                         this.requestingMoreVideoEvents = false;
                         this.processEventList(i, events, true);
                         this.gotoLastEvent();
                     },
-                    error: (e) => this.processEventListError(i, e)
+                    error: (e) => {
+                        if (listId === this.listId) this.processEventListError(i, e);
+                    }
                 });
         }
     }
@@ -761,6 +773,11 @@ export class TimelineComponent implements OnInit {
             // 400 (Bad Request) is OK for some timelines
             this.eventsLoaded[timelineIndex] = true;
             this.noOldEventsAvailable[timelineIndex] = true;
+        } else if (this.type() === 'smb') {
+            this.eventsLoaded[timelineIndex] = true;
+            this.noOldEventsAvailable[timelineIndex] = true;
+            // Server sends text, e.g. "Error: Wrong username or password"
+            this.errorMessage = typeof error.error === 'string' && error.error ? error.error : 'Failed to load SMB events.';
         }
         this.changeDetectorRef.markForCheck();
     }
@@ -916,6 +933,8 @@ export class TimelineComponent implements OnInit {
     //         }
     // }
 
+    // Incremented when events are reloaded. Late responses of the previous camera or type are ignored.
+    private listId = 0;
     private requestingMoreVideoEvents = false;
     private requestMoreVideoEvents(timelineIndex: number) {
         console.log("requestMoreVideoEvents(timelineIndex=" + timelineIndex + ")");
@@ -924,6 +943,7 @@ export class TimelineComponent implements OnInit {
             const event = this.events[timelineIndex][this.events[timelineIndex].length - 1];
             const timelines = this.timeline.getTotalTimelines();
             const eventsToLoad = this.getEventsToLoad() * 2;
+            const listId = this.listId;
             this.eventListService.getEventList(
                 this.loginService.server,
                 this.loginService.login,
@@ -934,6 +954,7 @@ export class TimelineComponent implements OnInit {
                 '') // all events
                 .subscribe({
                     next: (events) => {
+                        if (listId !== this.listId) return;
                         // console.log("this.requestingMoreVideoEvents = false");
                         this.requestingMoreVideoEvents = false;
                         this.processEventList(timelineIndex, events, false);
@@ -966,7 +987,8 @@ export class TimelineComponent implements OnInit {
                         recording: recording
                     });
                 }
-            } else if (!continuous || recording.motion !== undefined) {
+            } else if (recording.motion !== undefined) {
+                // Recording without motion type is continuous one, shown as background only
                 events.push({
                     time: new Date(recording.time).getTime(),
                     duration: recording.duration,

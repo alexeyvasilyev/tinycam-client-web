@@ -20,7 +20,7 @@ export class CamListSelectionComponent implements OnInit {
     tags: { name: string, count: number, color: string }[] = [];
     cameraSelected: CameraSettings | number | string = null; // CameraSettings, tag name, or -1 (All cameras)
     allCamerasSupport: boolean = false;
-    localCloudSelected: string = 'local'; // 'local' or 'cloud'
+    typeSelected: string = 'local'; // 'local', 'smb' or 'cloud'
     errorMessage: string = null;
 
     constructor(
@@ -49,7 +49,9 @@ export class CamListSelectionComponent implements OnInit {
 
     onSelected(camera: CameraSettings | number | string): void {
         console.log(`Selected camera: '${camera instanceof CameraSettings ? camera.name : camera}'`);
-        this.localCloudSelected = 'local';
+        // SMB has recordings of all cameras, cloud depends on camera
+        if (this.typeSelected === 'cloud')
+            this.typeSelected = 'local';
         if (typeof camera !== 'string')
             StorageUtils.setLastCameraSelected(camera instanceof Object ? camera.id : camera);
     }
@@ -75,6 +77,10 @@ export class CamListSelectionComponent implements OnInit {
 
     get selectedCameraCloudAccess(): boolean {
         return this.cameraSelected instanceof Object && !!this.cameraSelected.cloudAccess;
+    }
+
+    get smbAccess(): boolean {
+        return !!this.cameras?.some(camera => camera.smbAccess);
     }
 
     processCamListError(error: HttpErrorResponse) {

@@ -26,6 +26,9 @@ import { RouterLink } from '@angular/router';
       min-width: 180px;
       max-width: 390px;
     }
+    .timeline-type {
+      flex: 0 0 110px;
+    }
     .timeline-cloud {
       flex: none;
     }
@@ -58,8 +61,20 @@ import { RouterLink } from '@angular/router';
         <div>
           @if (cameras.length > 0) {
             <div>
-              @if (cameras.length > 1) {
+              @if (cameras.length > 1 || smbAccess) {
                 <div class="timeline-toolbar">
+                  @if (smbAccess) {
+                  <mat-form-field class="timeline-type" subscriptSizing="dynamic">
+                    <mat-select [(value)]="typeSelected" aria-label="Type">
+                      <mat-option value="local">Local</mat-option>
+                      <mat-option value="smb">SMB</mat-option>
+                      @if (selectedCameraCloudAccess) {
+                        <mat-option value="cloud">Cloud</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  }
+                  @if (cameras.length > 1) {
                   <mat-form-field color="accent" class="timeline-camera" subscriptSizing="dynamic">
                     <mat-select [(value)]="cameraSelected" (selectionChange)="onSelected($event.value)" placeholder="Camera timeline">
                       <mat-select-trigger>
@@ -88,15 +103,16 @@ import { RouterLink } from '@angular/router';
                       }
                     </mat-select>
                   </mat-form-field>
-                  @if (selectedCameraCloudAccess) {
-                    <mat-button-toggle-group class="timeline-cloud" [(value)]="localCloudSelected">
+                  }
+                  @if (selectedCameraCloudAccess && !smbAccess && cameras.length > 1) {
+                    <mat-button-toggle-group class="timeline-cloud" [(value)]="typeSelected">
                       <mat-button-toggle value="local">Local</mat-button-toggle>
                       <mat-button-toggle value="cloud">Cloud</mat-button-toggle>
                     </mat-button-toggle-group>
                   }
                 </div>
               }
-              <timeline [selectedCameraId]="timelineCameraId" [cameras]="timelineCameras" [multipleTimeline]="timelineMultiple" [type]="localCloudSelected"></timeline>
+              <timeline [selectedCameraId]="timelineCameraId" [cameras]="timelineCameras" [multipleTimeline]="timelineMultiple" [type]="typeSelected"></timeline>
             </div>
           } @else {
             <mat-card>No cameras added. Please add cameras via <a routerLink="/account">Account</a> tab or via <a href="https://tinycammonitor.com/">tinyCam Monitor</a> Android app.</mat-card>

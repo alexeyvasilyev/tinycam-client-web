@@ -35,6 +35,18 @@ export default class Utils {
         }
     }
 
+    /** E.g. "1 hour 5 min 3 sec", "9 min 59 sec", "10 min", "45 sec" */
+    static humanReadableDuration(msec: number): string {
+        const total = Math.round(msec / 1000);
+        const hour = Math.floor(total / 3600);
+        const min = Math.floor(total / 60) % 60;
+        const sec = total % 60;
+        const parts: string[] = [];
+        if (hour > 0) parts.push(hour + ' hour');
+        if (min > 0) parts.push(min + ' min');
+        if (sec > 0 || parts.length === 0) parts.push(sec + ' sec');
+        return parts.join(' ');
+    }
 
     static getEventColor(event: Pick<EventRecord, 'motion'>): string {
       if (event.motion === undefined)

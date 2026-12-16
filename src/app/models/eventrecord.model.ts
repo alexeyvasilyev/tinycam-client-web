@@ -9,7 +9,7 @@ export class MotionEvent {
 }
 
 export class EventRecord {
-    cameraId?: number; // local events only
+    cameraId?: number; // local and SMB events only
     time: number; // epoch
     motion: string; // 'motion', 'face', 'person', 'vehicle', 'pet', 'motion', 'audio'
     video: string;

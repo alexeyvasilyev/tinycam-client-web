@@ -14,6 +14,9 @@ import { EventListComponent } from './event-list.component';
       min-width: 180px;
       max-width: 390px;
     }
+    .events-type {
+      flex: 0 0 110px;
+    }
     .events-cloud {
       flex: none;
     }
@@ -46,7 +49,18 @@ import { EventListComponent } from './event-list.component';
         <div>
           @if (cameras.length > 0) {
             <div>
-              <event-list [type]="localCloudSelected" [cameraId]="selectedCameraId" [tag]="selectedTag" [cameras]="cameras">
+              <event-list [type]="typeSelected" [cameraId]="selectedCameraId" [tag]="selectedTag" [cameras]="cameras">
+                @if (smbAccess) {
+                  <mat-form-field class="events-type" subscriptSizing="dynamic">
+                    <mat-select [(value)]="typeSelected" aria-label="Type">
+                      <mat-option value="local">Local</mat-option>
+                      <mat-option value="smb">SMB</mat-option>
+                      @if (selectedCameraCloudAccess) {
+                        <mat-option value="cloud">Cloud</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                }
                 @if (cameras.length > 1) {
                   <mat-form-field color="accent" class="events-camera" subscriptSizing="dynamic">
                     <mat-select [(value)]="cameraSelected" (selectionChange)="onSelected($event.value)" placeholder="Camera events">
@@ -76,8 +90,8 @@ import { EventListComponent } from './event-list.component';
                       }
                     </mat-select>
                   </mat-form-field>
-                  @if (selectedCameraCloudAccess) {
-                    <mat-button-toggle-group class="events-cloud" [(value)]="localCloudSelected">
+                  @if (selectedCameraCloudAccess && !smbAccess) {
+                    <mat-button-toggle-group class="events-cloud" [(value)]="typeSelected">
                       <mat-button-toggle value="local">Local</mat-button-toggle>
                       <mat-button-toggle value="cloud">Cloud</mat-button-toggle>
                     </mat-button-toggle-group>
