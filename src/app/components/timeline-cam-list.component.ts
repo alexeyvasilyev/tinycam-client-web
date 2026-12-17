@@ -65,7 +65,7 @@ import { RouterLink } from '@angular/router';
                 <div class="timeline-toolbar">
                   @if (smbAccess) {
                   <mat-form-field class="timeline-type" subscriptSizing="dynamic">
-                    <mat-select [(value)]="typeSelected" aria-label="Type">
+                    <mat-select [(value)]="typeSelected" (selectionChange)="onTypeSelected($event.value)" aria-label="Type">
                       <mat-option value="local">Local</mat-option>
                       <mat-option value="smb">SMB</mat-option>
                       @if (selectedCameraCloudAccess) {

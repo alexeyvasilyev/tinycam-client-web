@@ -49,6 +49,7 @@ export default class StorageUtils {
               user: loginService.login.username
             }))
           localStorage.removeItem('lastCameraSelected');
+          localStorage.removeItem('lastTypeSelected');
       }
 
 
@@ -64,6 +65,24 @@ export default class StorageUtils {
 
     static setLastCameraSelected(camId: number) {
         localStorage.setItem('lastCameraSelected', camId.toString());
+    }
+
+    // Last selected recordings type on events and timeline pages: 'local' or 'smb'
+    static getLastTypeSelected(): string {
+        try {
+            return localStorage.getItem('lastTypeSelected') === 'smb' ? 'smb' : 'local';
+        } catch {
+            return 'local';
+        }
+    }
+
+    static setLastTypeSelected(type: string) {
+        if (type !== 'local' && type !== 'smb') return;
+        try {
+            localStorage.setItem('lastTypeSelected', type);
+        } catch {
+            // Type still works for the current page when storage is unavailable.
+        }
     }
 
     // Live view uses MJPEG instead of MP4

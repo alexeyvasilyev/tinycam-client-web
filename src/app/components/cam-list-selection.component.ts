@@ -56,6 +56,11 @@ export class CamListSelectionComponent implements OnInit {
             StorageUtils.setLastCameraSelected(camera instanceof Object ? camera.id : camera);
     }
 
+    // Cloud is per camera and not remembered
+    onTypeSelected(type: string): void {
+        StorageUtils.setLastTypeSelected(type);
+    }
+
     get selectedCameraId(): number | undefined {
         return this.cameraSelected instanceof Object ? this.cameraSelected.id : undefined;
     }
@@ -108,6 +113,9 @@ export class CamListSelectionComponent implements OnInit {
     }
 
     camerasLoaded() {
+        // SMB is remembered only while the server still has SMB access
+        if (this.smbAccess)
+            this.typeSelected = StorageUtils.getLastTypeSelected();
         if (this.cameraSelected == null && this.cameras.length > 0) {
             // Select camera with last saved camId
             const camId = StorageUtils.getLastCameraSelected();

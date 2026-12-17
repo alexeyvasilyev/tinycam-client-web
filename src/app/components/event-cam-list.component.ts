@@ -52,7 +52,7 @@ import { EventListComponent } from './event-list.component';
               <event-list [type]="typeSelected" [cameraId]="selectedCameraId" [tag]="selectedTag" [cameras]="cameras">
                 @if (smbAccess) {
                   <mat-form-field class="events-type" subscriptSizing="dynamic">
-                    <mat-select [(value)]="typeSelected" aria-label="Type">
+                    <mat-select [(value)]="typeSelected" (selectionChange)="onTypeSelected($event.value)" aria-label="Type">
                       <mat-option value="local">Local</mat-option>
                       <mat-option value="smb">SMB</mat-option>
                       @if (selectedCameraCloudAccess) {
