@@ -52,7 +52,9 @@ export class CamListSelectionComponent implements OnInit {
         // SMB has recordings of all cameras, cloud depends on camera
         if (this.typeSelected === 'cloud')
             this.typeSelected = 'local';
-        if (typeof camera !== 'string')
+        if (typeof camera === 'string')
+            StorageUtils.setLastTagSelected(camera);
+        else
             StorageUtils.setLastCameraSelected(camera instanceof Object ? camera.id : camera);
     }
 
@@ -117,6 +119,12 @@ export class CamListSelectionComponent implements OnInit {
         if (this.smbAccess)
             this.typeSelected = StorageUtils.getLastTypeSelected();
         if (this.cameraSelected == null && this.cameras.length > 0) {
+            // Select last saved tag if cameras still have it
+            const tag = StorageUtils.getLastTagSelected();
+            if (tag != null && this.tags.some(t => t.name === tag)) {
+                this.cameraSelected = tag;
+                return;
+            }
             // Select camera with last saved camId
             const camId = StorageUtils.getLastCameraSelected();
             for (let camera of this.cameras) {

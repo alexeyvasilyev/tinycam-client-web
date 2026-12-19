@@ -20,10 +20,43 @@ export class StatusProcess {
     }
 }
 
+export interface BackgroundStatsSeries {
+    cameraId: number;
+    name: string;
+    counts: number[];
+}
+
+export interface BackgroundCameraInfo {
+    id: number;
+    name: string;
+    tags: string[];
+    details: string[];
+}
+
+export interface BackgroundStats {
+    uptimeMs: number;
+    stopped: boolean;
+    recordingBytesPerSec: number;
+    recordingFps: number;
+    networkInBps?: number;
+    recordedBytes: number;
+    deletedBytes: number;
+    motionCameras: string[];
+    lastMotionCamera?: string;
+    lastMotionMs?: number;
+    windowStartMs: number;
+    bucketMs: number;
+    buckets: number;
+    recordings: BackgroundStatsSeries[];
+    events: BackgroundStatsSeries[];
+    cameras?: BackgroundCameraInfo[];
+}
+
 export class Status {
 
     // Global status
     backgroundMode: boolean;
+    backgroundStats?: BackgroundStats;
     batteryLevel: number; // 0-100
     batteryStatus: BatteryStatus;
     streamProfile: StatusStreamProfile;
@@ -41,7 +74,6 @@ export class Status {
     rootAvailable: boolean;
     memoryUsed: number; // bytes, RAM
     memoryAvailable: number; // bytes, RAM
-    spaceUsed: number; // bytes, local storage use
     spaceAvailable: number; // bytes, local storage available
     motionCameras: string[]; // names of cameras which current motion detected
 

@@ -50,6 +50,7 @@ export default class StorageUtils {
             }))
           localStorage.removeItem('lastCameraSelected');
           localStorage.removeItem('lastTypeSelected');
+          localStorage.removeItem('lastTagSelected');
       }
 
 
@@ -63,8 +64,28 @@ export default class StorageUtils {
         return -1;
     }
 
+    // Camera selected later replaces tag selected on events and timeline pages
     static setLastCameraSelected(camId: number) {
         localStorage.setItem('lastCameraSelected', camId.toString());
+        StorageUtils.setLastTagSelected(null);
+    }
+
+    // Last selected tag on events and timeline pages. null - camera or All cameras selected.
+    static getLastTagSelected(): string | null {
+        try {
+            return localStorage.getItem('lastTagSelected');
+        } catch {
+            return null;
+        }
+    }
+
+    static setLastTagSelected(tag: string | null) {
+        try {
+            if (tag == null) localStorage.removeItem('lastTagSelected');
+            else localStorage.setItem('lastTagSelected', tag);
+        } catch {
+            // Tag still works for the current page when storage is unavailable.
+        }
     }
 
     // Last selected recordings type on events and timeline pages: 'local' or 'smb'
