@@ -44,8 +44,8 @@ import { MatMiniFabButton } from '@angular/material/button';
     <div class="events-toolbar">
       <ng-content></ng-content>
       <mat-form-field class="events-filter" subscriptSizing="dynamic">
-        <mat-select [(value)]="filterSelected" [disabled]="type() === 'cloud'" (selectionChange)="onFilterSelected($event.value)" placeholder="All events">
-          <mat-option [value]="''">All events</mat-option>
+        <mat-select multiple [value]="filtersSelected" [disabled]="type() === 'cloud'" (selectionChange)="onFiltersSelected($event.value)" (closed)="onFiltersClosed()" placeholder="All events">
+          <mat-option [value]="FILTER_ALL">All events</mat-option>
           @if (type() !== 'smb') {
             <mat-option [value]="'pin'">📌 Pinned</mat-option>
           }
@@ -137,7 +137,11 @@ export class EventListComponent implements OnInit {
     eventsLoaded = false;
     // autoplayOnHover = false;
     showFab = false;
-    filterSelected = '';
+    readonly FILTER_ALL = '';
+    // Checked items of the filter menu. "All events" and event types are mutually exclusive.
+    filtersSelected: string[] = [this.FILTER_ALL];
+    // Comma separated filters of the shown list, e.g. 'person,vehicle'. Empty - all events.
+    private filter = '';
     errorMessage: string | null = null;
     // Incremented when the list is reloaded. Late responses of the previous list are ignored.
     private listId = 0;
@@ -176,8 +180,20 @@ export class EventListComponent implements OnInit {
         return document.documentElement.scrollTop > document.documentElement.clientHeight;
     }
 
-    onFilterSelected(filter: string) {
-        console.log(`onFilterSelected(filter=${filter})`);
+    onFiltersSelected(filters: string[]) {
+        const types = filters.filter(f => f !== this.FILTER_ALL);
+        const allChecked = filters.includes(this.FILTER_ALL) && !this.filtersSelected.includes(this.FILTER_ALL);
+        // Always a new array, otherwise mat-select does not update checked items
+        this.filtersSelected = allChecked || types.length === 0 ? [this.FILTER_ALL] : types;
+    }
+
+    // List is reloaded once, when all the filters are selected
+    onFiltersClosed() {
+        const filter = this.filtersSelected.join(',');
+        if (filter === this.filter)
+            return;
+        console.log(`onFiltersClosed(filter=${filter})`);
+        this.filter = filter;
         this.loadLastEvents();
     }
 
@@ -193,7 +209,8 @@ export class EventListComponent implements OnInit {
         //     let chng = changes[propName];
         //     // console.log('ngOnChanges() cur: ' + chng.currentValue);
         // }
-        this.filterSelected = '';
+        this.filtersSelected = [this.FILTER_ALL];
+        this.filter = '';
         this.loadLastEvents();
     }
 
@@ -208,7 +225,7 @@ export class EventListComponent implements OnInit {
 
     // Pinned events go first only in the default list: all events, latest first
     private isPinnedFirst(): boolean {
-        return !this.filterSelected && this.type() === 'local';
+        return !this.filter && this.type() === 'local';
     }
 
     // Events can be pinned or deleted in local storage only
@@ -271,7 +288,7 @@ export class EventListComponent implements OnInit {
             -1,
             this.EVENTS_TO_LOAD,
             this.type(),
-            this.filterSelected,
+            this.filter,
             this.tag())
                 .subscribe({
                     next: (events) => this.processEventList(events, listId),
@@ -291,7 +308,7 @@ export class EventListComponent implements OnInit {
             this.lastEventTime,
             this.EVENTS_TO_LOAD,
             this.type(),
-            this.filterSelected,
+            this.filter,
             this.tag())
                 .subscribe({
                     next: (events) => this.processEventList(events, listId),
@@ -370,7 +387,7 @@ export class EventListComponent implements OnInit {
                 selectedDate.getTime(),
                 this.EVENTS_TO_LOAD,
                 this.type(),
-                this.filterSelected,
+                this.filter,
                 this.tag())
                     .subscribe({
                         next: (events) => this.processEventList(events, listId),
